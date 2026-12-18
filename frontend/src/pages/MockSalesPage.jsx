@@ -77,22 +77,25 @@ export function MockSalesPage() {
       {active && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-            <div className="flex items-start justify-between gap-2">
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">Scenario</span>
+                <select
+                  value={active.id}
+                  onChange={(e) => {
+                    setActive(scenarios.find((s) => s.id === e.target.value));
+                    setSubmittedResult(null);
+                    setBranchChoices({});
+                  }}
+                  className="max-w-xs w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white truncate"
+                >
+                  {scenarios.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+                </select>
+              </div>
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">{active.title}</h2>
-                <p className="text-xs text-slate-500 mt-0.5">{active.description}</p>
+                <p className="text-xs text-slate-500 mt-1">{active.description}</p>
               </div>
-              <select
-                value={active.id}
-                onChange={(e) => {
-                  setActive(scenarios.find((s) => s.id === e.target.value));
-                  setSubmittedResult(null);
-                  setBranchChoices({});
-                }}
-                className="px-2 py-1 text-xs border border-slate-300 rounded-md"
-              >
-                {scenarios.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-              </select>
             </div>
 
             <div className="p-3 rounded-md bg-slate-50 border border-slate-200">

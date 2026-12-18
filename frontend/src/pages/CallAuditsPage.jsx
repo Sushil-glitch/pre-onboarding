@@ -89,25 +89,27 @@ export function CallAuditsPage() {
       {activeScenario && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <span className="text-[11px] font-medium text-teal-700">{activeScenario.callType}</span>
-                <h2 className="text-sm font-semibold text-slate-900">{activeScenario.title}</h2>
-                <p className="text-xs text-slate-500 mt-0.5">{activeScenario.description}</p>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-teal-700">{activeScenario.callType}</span>
+                <select
+                  value={activeScenario.id}
+                  onChange={(e) => {
+                    setActiveScenario(scenarios.find((s) => s.id === e.target.value));
+                    setResponses({});
+                    setLastResult(null);
+                    setProgressSec(0);
+                    setPlaying(false);
+                  }}
+                  className="max-w-xs w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white truncate"
+                >
+                  {scenarios.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+                </select>
               </div>
-              <select
-                value={activeScenario.id}
-                onChange={(e) => {
-                  setActiveScenario(scenarios.find((s) => s.id === e.target.value));
-                  setResponses({});
-                  setLastResult(null);
-                  setProgressSec(0);
-                  setPlaying(false);
-                }}
-                className="px-2 py-1 text-xs border border-slate-300 rounded-md"
-              >
-                {scenarios.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
-              </select>
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">{activeScenario.title}</h2>
+                <p className="text-xs text-slate-500 mt-1">{activeScenario.description}</p>
+              </div>
             </div>
 
             <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2">
