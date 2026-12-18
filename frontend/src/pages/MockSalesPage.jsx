@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Send, MessageSquare } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
 import { Badge } from '../components/Badge';
 
 export function MockSalesPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const isStaff = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
   const [scenarios, setScenarios] = useState([]);
@@ -15,17 +17,15 @@ export function MockSalesPage() {
   const [active, setActive] = useState(null);
   const [pitchResponse, setPitchResponse] = useState('');
   const [objectionResponses, setObjectionResponses] = useState({});
-  const [submittedIdeal, setSubmittedIdeal] = useState('');
+  const [branchChoices, setBranchChoices] = useState({});
+  const [submittedResult, setSubmittedResult] = useState(null);
   const [reviewModal, setReviewModal] = useState(null);
   const [reviewForm, setReviewForm] = useState({ trainerScore: 85, trainerFeedback: '' });
 
   const load = async () => {
     setLoading(true);
     try {
-      const [sRes, subRes] = await Promise.all([
-        api.get('/mock-sales/scenarios'),
-        api.get('/mock-sales/submissions'),
-      ]);
+      const [sRes, subRes] = await Promise.all([api.get('/mock-sales/scenarios'), api.get('/mock-sales/submissions')]);
       setScenarios(sRes.data);
       setSubmissions(subRes.data);
       if (sRes.data.length > 0 && !active) setActive(sRes.data[0]);
@@ -40,13 +40,17 @@ export function MockSalesPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const branchPath = Object.entries(branchChoices).map(([nodeId, optionIndex]) => ({ nodeId, optionIndex }));
     const res = await api.post(`/mock-sales/scenarios/${active.id}/submit`, {
       pitchResponse,
       objectionResponses,
+      branchPath,
     });
-    setSubmittedIdeal(res.data.scenario?.idealPitch || '');
+    setSubmittedResult(res.data);
     setPitchResponse('');
     setObjectionResponses({});
+    setBranchChoices({});
+    toast('Mock sales pitch submitted');
     load();
   };
 
@@ -56,6 +60,7 @@ export function MockSalesPage() {
       trainerScore: Number(reviewForm.trainerScore),
       trainerFeedback: reviewForm.trainerFeedback,
     });
+    toast('Mock sales review saved');
     setReviewModal(null);
     load();
   };
@@ -65,8 +70,8 @@ export function MockSalesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold text-slate-900">Mock Sales Scenarios</h1>
-        <p className="text-xs text-slate-500">Practice consultative SalesPoint pitches and objection handling.</p>
+        <h1 className="text-lg font-semibold text-slate-900">SalesPoint Mock Scenarios</h1>
+        <p className="text-xs text-slate-500">Practice branching customer conversations, consultative pitches, and objection handling.</p>
       </div>
 
       {active && (
@@ -81,7 +86,8 @@ export function MockSalesPage() {
                 value={active.id}
                 onChange={(e) => {
                   setActive(scenarios.find((s) => s.id === e.target.value));
-                  setSubmittedIdeal('');
+                  setSubmittedResult(null);
+                  setBranchChoices({});
                 }}
                 className="px-2 py-1 text-xs border border-slate-300 rounded-md"
               >
@@ -94,28 +100,49 @@ export function MockSalesPage() {
               <p className="text-xs text-slate-700 mt-1">{active.customerPersona}</p>
             </div>
 
-            <div>
-              <p className="text-xs font-semibold text-slate-800 mb-1.5">Evaluation Criteria</p>
-              <div className="space-y-1">
-                {(active.evaluationCriteria || []).map((c) => (
-                  <div key={c.id} className="flex justify-between text-xs text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded">
-                    <span>{c.criterion}</span>
-                    <span className="font-medium">{c.maxPoints} pts</span>
+            {Array.isArray(active.branchingNodes) && active.branchingNodes.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold text-slate-800">Branching Customer Conversation</p>
+                {active.branchingNodes.map((node) => (
+                  <div key={node.id} className="p-3 rounded border border-slate-200 space-y-2">
+                    <p className="text-xs font-medium text-slate-900">{node.prompt}</p>
+                    <div className="space-y-1">
+                      {(node.options || []).map((opt, idx) => (
+                        <label
+                          key={idx}
+                          className={`flex items-center gap-2 p-2 rounded border text-xs cursor-pointer ${
+                            branchChoices[node.id] === idx ? 'bg-teal-50 border-teal-300 text-teal-900' : 'border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={`branch-${node.id}`}
+                            checked={branchChoices[node.id] === idx}
+                            onChange={() => setBranchChoices({ ...branchChoices, [node.id]: idx })}
+                            className="accent-teal-600"
+                          />
+                          <span>{opt.label}</span>
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 ))}
               </div>
-            </div>
+            )}
 
-            {submittedIdeal && (
-              <div className="p-3 rounded-md bg-indigo-50 border border-indigo-200">
-                <p className="text-[11px] font-semibold text-indigo-800 uppercase">Reference Ideal Pitch (Unlocked)</p>
-                <p className="text-xs text-indigo-900 mt-1">{submittedIdeal}</p>
+            {submittedResult && (
+              <div className="p-3 rounded-md bg-teal-50 border border-teal-200 space-y-1">
+                {submittedResult.autoScore !== null && (
+                  <p className="text-xs font-semibold text-teal-900">Branching Decision Score: {submittedResult.autoScore}%</p>
+                )}
+                <p className="text-[11px] font-semibold text-slate-700 uppercase">Reference Ideal Pitch (Unlocked)</p>
+                <p className="text-xs text-slate-800">{submittedResult.scenario?.idealPitch}</p>
               </div>
             )}
           </div>
 
           <form onSubmit={handleSubmit} className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900">Your Pitch & Objection Responses</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Descriptive Pitch & Objection Responses</h3>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">Opening Discovery & Value Pitch</label>
               <textarea
@@ -144,7 +171,7 @@ export function MockSalesPage() {
 
             <button
               type="submit"
-              className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-md inline-flex items-center justify-center gap-1.5"
+              className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md inline-flex items-center justify-center gap-1.5"
             >
               <Send className="h-3.5 w-3.5" />
               Submit Mock Sales Pitch
@@ -162,9 +189,9 @@ export function MockSalesPage() {
             <tr>
               <th className="px-4 py-2 font-medium">Scenario</th>
               {isStaff && <th className="px-4 py-2 font-medium">Trainee</th>}
-              <th className="px-4 py-2 font-medium">Status</th>
+              <th className="px-4 py-2 font-medium">Branch Score</th>
               <th className="px-4 py-2 font-medium">Trainer Score</th>
-              <th className="px-4 py-2 font-medium">Feedback</th>
+              <th className="px-4 py-2 font-medium">Status</th>
               {isStaff && <th className="px-4 py-2 font-medium text-right">Action</th>}
             </tr>
           </thead>
@@ -176,15 +203,15 @@ export function MockSalesPage() {
                 <tr key={sub.id}>
                   <td className="px-4 py-2.5 font-medium text-slate-900">{sub.scenario?.title}</td>
                   {isStaff && <td className="px-4 py-2.5 text-slate-700">{sub.trainee?.fullName}</td>}
-                  <td className="px-4 py-2.5"><Badge value={sub.status === 'REVIEWED' ? 'COMPLETED' : 'PENDING'} label={sub.status} /></td>
+                  <td className="px-4 py-2.5">{sub.autoScore !== null ? `${sub.autoScore}%` : '—'}</td>
                   <td className="px-4 py-2.5">{sub.trainerScore !== null ? `${sub.trainerScore}%` : 'Pending'}</td>
-                  <td className="px-4 py-2.5 text-slate-600 max-w-xs truncate">{sub.trainerFeedback || '—'}</td>
+                  <td className="px-4 py-2.5"><Badge value={sub.status === 'REVIEWED' ? 'COMPLETED' : 'ASSIGNED'} label={sub.status} /></td>
                   {isStaff && (
                     <td className="px-4 py-2.5 text-right">
                       <button
                         onClick={() => {
                           setReviewModal(sub);
-                          setReviewForm({ trainerScore: sub.trainerScore ?? 85, trainerFeedback: sub.trainerFeedback || '' });
+                          setReviewForm({ trainerScore: sub.trainerScore ?? sub.autoScore ?? 85, trainerFeedback: sub.trainerFeedback || '' });
                         }}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
                       >
@@ -216,7 +243,7 @@ export function MockSalesPage() {
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setReviewModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
-              <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Save Review</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Save Review</button>
             </div>
           </form>
         </div>

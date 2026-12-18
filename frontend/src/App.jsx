@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ToastProvider } from './context/ToastContext';
 import { Layout } from './components/Layout';
 import { Loader } from './components/Loader';
 import { LoginPage } from './pages/LoginPage';
@@ -23,47 +24,49 @@ function ProtectedRoute({ children, roles }) {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
-          <Route path="/login" element={<LoginPage />} />
-          <Route
-            path="/"
-            element={
-              <ProtectedRoute>
-                <Layout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<Navigate to="/dashboard" replace />} />
-            <Route path="dashboard" element={<DashboardPage />} />
+    <ToastProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
             <Route
-              path="employees"
+              path="/"
               element={
-                <ProtectedRoute roles={['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER']}>
-                  <EmployeesPage />
+                <ProtectedRoute>
+                  <Layout />
                 </ProtectedRoute>
               }
-            />
-            <Route
-              path="departments"
-              element={
-                <ProtectedRoute roles={['SUPER_ADMIN', 'HR']}>
-                  <DepartmentsPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route path="modules" element={<ModulesPage />} />
-            <Route path="call-audits" element={<CallAuditsPage />} />
-            <Route path="mock-sales" element={<MockSalesPage />} />
-            <Route path="assessments/practice" element={<AssessmentsPage type="PRACTICE" />} />
-            <Route path="assessments/final" element={<AssessmentsPage type="FINAL" />} />
-            <Route path="attempts" element={<AttemptsPage />} />
-            <Route path="feedback-retraining" element={<FeedbackRetrainingPage />} />
-          </Route>
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+            >
+              <Route index element={<Navigate to="/dashboard" replace />} />
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route
+                path="employees"
+                element={
+                  <ProtectedRoute roles={['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER']}>
+                    <EmployeesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="departments"
+                element={
+                  <ProtectedRoute roles={['SUPER_ADMIN', 'HR']}>
+                    <DepartmentsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="modules" element={<ModulesPage />} />
+              <Route path="call-audits" element={<CallAuditsPage />} />
+              <Route path="mock-sales" element={<MockSalesPage />} />
+              <Route path="assessments/practice" element={<AssessmentsPage type="PRACTICE" />} />
+              <Route path="assessments/final" element={<AssessmentsPage type="FINAL" />} />
+              <Route path="attempts" element={<AttemptsPage />} />
+              <Route path="feedback-retraining" element={<FeedbackRetrainingPage />} />
+            </Route>
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ToastProvider>
   );
 }

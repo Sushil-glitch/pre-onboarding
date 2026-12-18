@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
@@ -6,7 +7,9 @@ const prisma = require('../config/prisma');
 const env = require('../config/env');
 const validate = require('../middleware/validate');
 const { authenticate } = require('../middleware/auth');
+const { loginLimiter } = require('../middleware/rateLimit');
 const { AppError, asyncHandler } = require('../utils/errors');
+const { logActivity } = require('../utils/audit');
 
 const router = express.Router();
 
@@ -20,8 +23,36 @@ const changePasswordSchema = z.object({
   newPassword: z.string().min(6),
 });
 
+const forgotSchema = z.object({ email: z.string().email() });
+const resetSchema = z.object({ token: z.string().min(10), newPassword: z.string().min(6) });
+
+function hashToken(raw) {
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+function signAccessToken(user) {
+  return jwt.sign({ sub: user.id, role: user.role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+}
+
+async function issueRefreshToken(userId, res) {
+  const rawToken = crypto.randomBytes(40).toString('hex');
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  await prisma.refreshToken.create({
+    data: { tokenHash: hashToken(rawToken), userId, expiresAt },
+  });
+  res.cookie('refreshToken', rawToken, {
+    httpOnly: true,
+    secure: env.nodeEnv === 'production',
+    sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    path: '/api/v1/auth',
+  });
+  return rawToken;
+}
+
 router.post(
   '/login',
+  loginLimiter,
   validate(loginSchema),
   asyncHandler(async (req, res) => {
     const { email, password } = req.body;
@@ -30,24 +61,60 @@ router.post(
       include: { department: { select: { id: true, name: true, code: true } } },
     });
 
-    if (!user) {
-      throw new AppError('Invalid email or password', 401);
-    }
-    if (user.status === 'INACTIVE') {
-      throw new AppError('Your account has been deactivated', 403);
-    }
+    if (!user) throw new AppError('Invalid email or password', 401);
+    if (user.accountStatus === 'INACTIVE') throw new AppError('Your account has been deactivated', 403);
 
     const valid = await bcrypt.compare(password, user.passwordHash);
-    if (!valid) {
-      throw new AppError('Invalid email or password', 401);
-    }
+    if (!valid) throw new AppError('Invalid email or password', 401);
 
-    const token = jwt.sign({ sub: user.id, role: user.role }, env.jwtSecret, {
-      expiresIn: env.jwtExpiresIn,
+    const token = signAccessToken(user);
+    await issueRefreshToken(user.id, res);
+    await logActivity({ userId: user.id, action: 'USER_LOGIN', ipAddress: req.ip });
+
+    const { passwordHash, resetToken, resetTokenExpiresAt, ...safeUser } = user;
+    res.json({ success: true, data: { token, user: safeUser } });
+  })
+);
+
+router.post(
+  '/refresh',
+  asyncHandler(async (req, res) => {
+    const rawToken = req.cookies?.refreshToken || req.body?.refreshToken;
+    if (!rawToken) throw new AppError('Refresh token required', 401);
+
+    const stored = await prisma.refreshToken.findUnique({
+      where: { tokenHash: hashToken(rawToken) },
+      include: { user: true },
     });
 
-    const { passwordHash, ...safeUser } = user;
-    res.json({ success: true, data: { token, user: safeUser } });
+    if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+      throw new AppError('Invalid or expired refresh token', 401);
+    }
+    if (stored.user.accountStatus === 'INACTIVE') {
+      throw new AppError('Account is deactivated', 403);
+    }
+
+    // Rotate refresh token
+    await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+    await issueRefreshToken(stored.userId, res);
+    const token = signAccessToken(stored.user);
+
+    res.json({ success: true, data: { token } });
+  })
+);
+
+router.post(
+  '/logout',
+  asyncHandler(async (req, res) => {
+    const rawToken = req.cookies?.refreshToken;
+    if (rawToken) {
+      await prisma.refreshToken.updateMany({
+        where: { tokenHash: hashToken(rawToken), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    res.clearCookie('refreshToken', { path: '/api/v1/auth' });
+    res.json({ success: true, message: 'Logged out successfully' });
   })
 );
 
@@ -63,9 +130,11 @@ router.get(
         fullName: true,
         email: true,
         role: true,
-        status: true,
+        accountStatus: true,
+        mustChangePassword: true,
         phone: true,
         joiningDate: true,
+        trainingDeadline: true,
         departmentId: true,
         department: { select: { id: true, name: true, code: true } },
         trainerId: true,
@@ -88,12 +157,53 @@ router.post(
     const { currentPassword, newPassword } = req.body;
     const user = await prisma.user.findUnique({ where: { id: req.user.id } });
     const valid = await bcrypt.compare(currentPassword, user.passwordHash);
-    if (!valid) {
-      throw new AppError('Current password is incorrect', 400);
-    }
+    if (!valid) throw new AppError('Current password is incorrect', 400);
+
     const passwordHash = await bcrypt.hash(newPassword, 10);
-    await prisma.user.update({ where: { id: req.user.id }, data: { passwordHash } });
+    await prisma.user.update({
+      where: { id: req.user.id },
+      data: { passwordHash, mustChangePassword: false },
+    });
+    await logActivity({ userId: req.user.id, action: 'PASSWORD_CHANGED', ipAddress: req.ip });
     res.json({ success: true, message: 'Password updated successfully' });
+  })
+);
+
+router.post(
+  '/forgot-password',
+  loginLimiter,
+  validate(forgotSchema),
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findUnique({ where: { email: req.body.email.toLowerCase() } });
+    if (user) {
+      const rawReset = crypto.randomBytes(24).toString('hex');
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { resetToken: hashToken(rawReset), resetTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+      });
+    }
+    res.json({ success: true, message: 'If an account exists, password reset instructions have been issued.' });
+  })
+);
+
+router.post(
+  '/reset-password',
+  validate(resetSchema),
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findFirst({
+      where: {
+        resetToken: hashToken(req.body.token),
+        resetTokenExpiresAt: { gt: new Date() },
+      },
+    });
+    if (!user) throw new AppError('Invalid or expired reset token', 400);
+
+    const passwordHash = await bcrypt.hash(req.body.newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash, resetToken: null, resetTokenExpiresAt: null, mustChangePassword: false },
+    });
+    res.json({ success: true, message: 'Password reset successful' });
   })
 );
 

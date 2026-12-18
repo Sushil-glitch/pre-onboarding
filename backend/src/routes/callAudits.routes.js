@@ -25,6 +25,7 @@ const scenarioSchema = z.object({
     z.object({
       id: z.string(),
       criterion: z.string(),
+      category: z.string().default('Process Compliance'),
       weight: z.number().min(1).default(10),
       expectedPass: z.boolean(),
     })
@@ -34,6 +35,7 @@ const scenarioSchema = z.object({
 
 const submitAuditSchema = z.object({
   checklistResponses: z.record(z.boolean()),
+  complianceViolations: z.array(z.string()).optional().default([]),
   notes: z.string().max(2000).optional().nullable(),
 });
 
@@ -55,7 +57,6 @@ router.get(
       orderBy: { createdAt: 'desc' },
     });
 
-    // Hide expectedPass from trainees on scenario list so they don't copy answers before submitting
     const sanitized = scenarios.map((s) => {
       if (req.user.role !== 'TRAINEE') return s;
       return {
@@ -84,34 +85,69 @@ router.post(
   '/scenarios/:id/submit',
   validate(submitAuditSchema),
   asyncHandler(async (req, res) => {
-    const scenario = await prisma.callAuditScenario.findUnique({
-      where: { id: req.params.id },
-    });
+    const scenario = await prisma.callAuditScenario.findUnique({ where: { id: req.params.id } });
     if (!scenario) throw new AppError('Call audit scenario not found', 404);
 
     const items = scenario.checklistItems || [];
     let totalWeight = 0;
     let earnedWeight = 0;
+    const missedCriteria = [];
+    const categoryStats = {};
+
     for (const item of items) {
       const weight = Number(item.weight) || 10;
+      const cat = item.category || 'Process Compliance';
+      if (!categoryStats[cat]) categoryStats[cat] = { earned: 0, total: 0 };
+      categoryStats[cat].total += weight;
       totalWeight += weight;
+
       const userAnswer = req.body.checklistResponses[item.id];
-      if (typeof userAnswer === 'boolean' && userAnswer === item.expectedPass) {
+      const isCorrect = typeof userAnswer === 'boolean' && userAnswer === item.expectedPass;
+      if (isCorrect) {
         earnedWeight += weight;
+        categoryStats[cat].earned += weight;
+      } else {
+        missedCriteria.push({
+          id: item.id,
+          criterion: item.criterion,
+          expected: item.expectedPass ? 'Pass' : 'Fail',
+          submitted: userAnswer === undefined ? 'Unanswered' : userAnswer ? 'Pass' : 'Fail',
+        });
       }
     }
+
     const autoScore = totalWeight > 0 ? Math.round((earnedWeight / totalWeight) * 1000) / 10 : 0;
+    const scoreBreakdown = Object.entries(categoryStats).map(([category, v]) => ({
+      category,
+      score: v.total > 0 ? Math.round((v.earned / v.total) * 100) : 0,
+    }));
+
+    const improvementSuggestions =
+      missedCriteria.length > 0
+        ? missedCriteria.map((m) => `Review "${m.criterion}" — expert audit marked this as ${m.expected}.`)
+        : ['Excellent work! All audit criteria matched the expert evaluation.'];
 
     const submission = await prisma.callAuditSubmission.create({
       data: {
         scenarioId: scenario.id,
         traineeId: req.user.id,
         checklistResponses: req.body.checklistResponses,
+        complianceViolations: req.body.complianceViolations,
         notes: req.body.notes || null,
         autoScore,
+        scoreBreakdown,
+        missedCriteria,
+        improvementSuggestions,
       },
       include: { scenario: { select: { id: true, title: true, checklistItems: true } } },
     });
+
+    if (req.user.role === 'TRAINEE' && ['NOT_STARTED', 'TRAINING_IN_PROGRESS'].includes(req.user.onboardingStatus)) {
+      await prisma.user.update({
+        where: { id: req.user.id },
+        data: { onboardingStatus: 'PRACTICE_IN_PROGRESS' },
+      });
+    }
 
     res.status(201).json({ success: true, data: submission });
   })

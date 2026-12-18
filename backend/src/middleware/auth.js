@@ -13,8 +13,8 @@ const authenticate = asyncHandler(async (req, res, next) => {
   let decoded;
   try {
     decoded = jwt.verify(token, env.jwtSecret);
-  } catch (err) {
-    throw new AppError('Invalid or expired token', 401);
+  } catch {
+    throw new AppError('Invalid or expired access token', 401);
   }
 
   const user = await prisma.user.findUnique({
@@ -25,7 +25,8 @@ const authenticate = asyncHandler(async (req, res, next) => {
       fullName: true,
       email: true,
       role: true,
-      status: true,
+      accountStatus: true,
+      mustChangePassword: true,
       departmentId: true,
       trainerId: true,
       onboardingStatus: true,
@@ -33,11 +34,9 @@ const authenticate = asyncHandler(async (req, res, next) => {
     },
   });
 
-  if (!user) {
-    throw new AppError('User account not found', 401);
-  }
-  if (user.status === 'INACTIVE') {
-    throw new AppError('Account is inactive', 403);
+  if (!user) throw new AppError('User account not found', 401);
+  if (user.accountStatus === 'INACTIVE') {
+    throw new AppError('Account is deactivated', 403);
   }
 
   req.user = user;
@@ -45,9 +44,7 @@ const authenticate = asyncHandler(async (req, res, next) => {
 });
 
 const authorize = (...allowedRoles) => (req, res, next) => {
-  if (!req.user) {
-    return next(new AppError('Authentication required', 401));
-  }
+  if (!req.user) return next(new AppError('Authentication required', 401));
   if (!allowedRoles.includes(req.user.role)) {
     return next(new AppError('Insufficient permissions for this action', 403));
   }

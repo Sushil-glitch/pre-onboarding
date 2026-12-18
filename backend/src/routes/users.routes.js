@@ -6,8 +6,21 @@ const validate = require('../middleware/validate');
 const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
+const { logActivity, recordStatusChange } = require('../utils/audit');
 
 const router = express.Router();
+
+const ONBOARDING_STATUSES = [
+  'NOT_STARTED',
+  'TRAINING_IN_PROGRESS',
+  'PRACTICE_IN_PROGRESS',
+  'ASSESSMENT_PENDING',
+  'UNDER_REVIEW',
+  'RETRAINING_REQUIRED',
+  'READY_FOR_ONBOARDING',
+  'ONBOARDING_APPROVED',
+  'REJECTED',
+];
 
 const createUserSchema = z.object({
   employeeCode: z.string().min(2).max(30),
@@ -15,8 +28,10 @@ const createUserSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
   role: z.enum(['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE']).default('TRAINEE'),
-  status: z.enum(['ACTIVE', 'INACTIVE', 'ONBOARDING', 'RETRAINING', 'APPROVED', 'REJECTED']).optional(),
+  mustChangePassword: z.boolean().default(true),
   phone: z.string().max(30).optional().nullable(),
+  joiningDate: z.string().optional().nullable(),
+  trainingDeadline: z.string().optional().nullable(),
   departmentId: z.string().optional().nullable(),
   trainerId: z.string().optional().nullable(),
 });
@@ -25,9 +40,10 @@ const updateUserSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
   phone: z.string().max(30).optional().nullable(),
   role: z.enum(['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE']).optional(),
-  status: z.enum(['ACTIVE', 'INACTIVE', 'ONBOARDING', 'RETRAINING', 'APPROVED', 'REJECTED']).optional(),
+  accountStatus: z.enum(['ACTIVE', 'INACTIVE']).optional(),
   departmentId: z.string().optional().nullable(),
   trainerId: z.string().optional().nullable(),
+  trainingDeadline: z.string().optional().nullable(),
 });
 
 const allocateDeptSchema = z.object({
@@ -36,7 +52,7 @@ const allocateDeptSchema = z.object({
 });
 
 const onboardingSchema = z.object({
-  onboardingStatus: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'HOLD']),
+  onboardingStatus: z.enum(ONBOARDING_STATUSES),
   onboardingNotes: z.string().max(1000).optional().nullable(),
 });
 
@@ -46,9 +62,11 @@ const safeUserSelect = {
   fullName: true,
   email: true,
   role: true,
-  status: true,
+  accountStatus: true,
+  mustChangePassword: true,
   phone: true,
   joiningDate: true,
+  trainingDeadline: true,
   departmentId: true,
   department: { select: { id: true, name: true, code: true } },
   trainerId: true,
@@ -63,34 +81,77 @@ const safeUserSelect = {
 
 router.use(authenticate);
 
+// List employees with pagination, search, and filters
 router.get(
   '/',
   authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   asyncHandler(async (req, res) => {
-    const { role, departmentId, status, onboardingStatus, search } = req.query;
+    const { role, departmentId, accountStatus, onboardingStatus, search, page = 1, limit = 50 } = req.query;
     const where = {};
 
+    if (req.user.role === 'TRAINER_MANAGER') {
+      where.OR = [{ trainerId: req.user.id }, { departmentId: req.user.departmentId || undefined }];
+    }
     if (role) where.role = role;
     if (departmentId) where.departmentId = departmentId;
-    if (status) where.status = status;
+    if (accountStatus) where.accountStatus = accountStatus;
     if (onboardingStatus) where.onboardingStatus = onboardingStatus;
     if (search) {
-      where.OR = [
-        { fullName: { contains: search, mode: 'insensitive' } },
-        { email: { contains: search, mode: 'insensitive' } },
-        { employeeCode: { contains: search, mode: 'insensitive' } },
+      where.AND = [
+        {
+          OR: [
+            { fullName: { contains: search, mode: 'insensitive' } },
+            { email: { contains: search, mode: 'insensitive' } },
+            { employeeCode: { contains: search, mode: 'insensitive' } },
+          ],
+        },
       ];
     }
 
-    const users = await prisma.user.findMany({
-      where,
-      select: safeUserSelect,
-      orderBy: { createdAt: 'desc' },
+    const skip = (Math.max(1, Number(page)) - 1) * Math.min(100, Number(limit));
+    const take = Math.min(100, Number(limit));
+
+    const [users, total] = await Promise.all([
+      prisma.user.findMany({ where, select: safeUserSelect, orderBy: { createdAt: 'desc' }, skip, take }),
+      prisma.user.count({ where }),
+    ]);
+
+    res.json({
+      success: true,
+      data: users,
+      pagination: { page: Number(page), limit: take, total, totalPages: Math.ceil(total / take) },
     });
-    res.json({ success: true, data: users });
   })
 );
 
+// CSV Export
+router.get(
+  '/export/csv',
+  authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
+  asyncHandler(async (req, res) => {
+    const users = await prisma.user.findMany({ select: safeUserSelect, orderBy: { employeeCode: 'asc' } });
+    const header = 'EmployeeCode,FullName,Email,Role,AccountStatus,Department,OnboardingStatus\n';
+    const rows = users
+      .map((u) =>
+        [
+          u.employeeCode,
+          `"${u.fullName.replace(/"/g, '""')}"`,
+          u.email,
+          u.role,
+          u.accountStatus,
+          `"${u.department?.name || 'Unassigned'}"`,
+          u.onboardingStatus,
+        ].join(',')
+      )
+      .join('\n');
+
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', 'attachment; filename="employees.csv"');
+    res.send(header + rows);
+  })
+);
+
+// Get single employee profile
 router.get(
   '/:id',
   asyncHandler(async (req, res) => {
@@ -108,20 +169,12 @@ router.get(
           include: { assessment: { select: { id: true, title: true, type: true, passingScore: true } } },
           orderBy: { createdAt: 'desc' },
         },
-        callAuditSubmissions: {
-          include: { scenario: { select: { id: true, title: true } } },
-          orderBy: { createdAt: 'desc' },
-        },
-        mockSalesSubmissions: {
-          include: { scenario: { select: { id: true, title: true } } },
-          orderBy: { createdAt: 'desc' },
-        },
-        receivedFeedback: {
-          include: { trainer: { select: { id: true, fullName: true } } },
-          orderBy: { createdAt: 'desc' },
-        },
-        retrainingAssigned: {
-          include: { module: { select: { id: true, title: true } } },
+        callAuditSubmissions: { include: { scenario: { select: { id: true, title: true } } }, orderBy: { createdAt: 'desc' } },
+        mockSalesSubmissions: { include: { scenario: { select: { id: true, title: true } } }, orderBy: { createdAt: 'desc' } },
+        receivedFeedback: { include: { trainer: { select: { id: true, fullName: true } } }, orderBy: { createdAt: 'desc' } },
+        retrainingAssigned: { include: { module: { select: { id: true, title: true } } }, orderBy: { createdAt: 'desc' } },
+        statusHistory: {
+          include: { changedBy: { select: { fullName: true } } },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -132,6 +185,7 @@ router.get(
   })
 );
 
+// Create employee
 router.post(
   '/',
   authorize('SUPER_ADMIN', 'HR'),
@@ -142,23 +196,32 @@ router.post(
     }
 
     const passwordHash = await bcrypt.hash(req.body.password, 10);
-    const { password, ...rest } = req.body;
-    const defaultStatus = rest.role === 'TRAINEE' ? 'ONBOARDING' : 'ACTIVE';
+    const { password, joiningDate, trainingDeadline, ...rest } = req.body;
 
     const user = await prisma.user.create({
       data: {
         ...rest,
         email: rest.email.toLowerCase(),
-        status: rest.status || defaultStatus,
         passwordHash,
+        joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
+        trainingDeadline: trainingDeadline ? new Date(trainingDeadline) : null,
+        onboardingStatus: rest.role === 'TRAINEE' ? 'NOT_STARTED' : 'ONBOARDING_APPROVED',
       },
       select: safeUserSelect,
     });
 
+    await recordStatusChange({
+      userId: user.id,
+      changedById: req.user.id,
+      toStatus: user.onboardingStatus,
+      reason: 'Employee registered',
+    });
+    await logActivity({ userId: req.user.id, action: 'USER_CREATED', entityType: 'User', entityId: user.id });
+
     await createNotification({
       userId: user.id,
-      title: 'Welcome to Pre-Onboarding',
-      message: `Your account (${user.employeeCode}) has been created. Complete your assigned training modules and assessments.`,
+      title: 'Welcome to OnboardPro',
+      message: `Your account (${user.employeeCode}) has been created. Please complete your assigned training modules.`,
       type: 'INFO',
       link: '/modules',
     });
@@ -167,6 +230,7 @@ router.post(
   })
 );
 
+// Update employee
 router.patch(
   '/:id',
   authorize('SUPER_ADMIN', 'HR'),
@@ -175,15 +239,21 @@ router.patch(
     if (req.body.role === 'SUPER_ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       throw new AppError('Only Super Admin can assign Super Admin role', 403);
     }
+    const { trainingDeadline, ...rest } = req.body;
     const user = await prisma.user.update({
       where: { id: req.params.id },
-      data: req.body,
+      data: {
+        ...rest,
+        ...(trainingDeadline !== undefined ? { trainingDeadline: trainingDeadline ? new Date(trainingDeadline) : null } : {}),
+      },
       select: safeUserSelect,
     });
+    await logActivity({ userId: req.user.id, action: 'USER_UPDATED', entityType: 'User', entityId: user.id });
     res.json({ success: true, data: user });
   })
 );
 
+// Allocate department & trainer
 router.patch(
   '/:id/allocate-department',
   authorize('SUPER_ADMIN', 'HR'),
@@ -205,7 +275,7 @@ router.patch(
       userId: user.id,
       title: 'Department Allocated',
       message: `You have been allocated to the ${dept.name} department.`,
-      type: 'INFO',
+      type: 'TRAINING',
       link: '/modules',
     });
 
@@ -213,43 +283,75 @@ router.patch(
   })
 );
 
+// Transactional Final Onboarding Approval / Status Update
 router.patch(
   '/:id/onboarding',
-  authorize('SUPER_ADMIN', 'HR'),
+  authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   validate(onboardingSchema),
   asyncHandler(async (req, res) => {
     const { onboardingStatus, onboardingNotes } = req.body;
-    const statusMap = {
-      APPROVED: 'APPROVED',
-      REJECTED: 'REJECTED',
-      HOLD: 'ONBOARDING',
-      PENDING: 'ONBOARDING',
-    };
+    if (onboardingStatus === 'ONBOARDING_APPROVED' && !['SUPER_ADMIN', 'HR'].includes(req.user.role)) {
+      throw new AppError('Only HR or Super Admin can grant final onboarding approval', 403);
+    }
 
-    const user = await prisma.user.update({
-      where: { id: req.params.id },
-      data: {
-        onboardingStatus,
-        onboardingNotes: onboardingNotes ?? null,
-        status: statusMap[onboardingStatus],
-        approvedById: onboardingStatus === 'APPROVED' || onboardingStatus === 'REJECTED' ? req.user.id : null,
-        approvedAt: onboardingStatus === 'APPROVED' || onboardingStatus === 'REJECTED' ? new Date() : null,
-      },
-      select: safeUserSelect,
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw new AppError('User not found', 404);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: req.params.id },
+        data: {
+          onboardingStatus,
+          onboardingNotes: onboardingNotes ?? null,
+          approvedById: ['ONBOARDING_APPROVED', 'REJECTED'].includes(onboardingStatus) ? req.user.id : null,
+          approvedAt: ['ONBOARDING_APPROVED', 'REJECTED'].includes(onboardingStatus) ? new Date() : null,
+        },
+        select: safeUserSelect,
+      });
+
+      await tx.onboardingApproval.create({
+        data: {
+          traineeId: user.id,
+          decidedById: req.user.id,
+          decision: onboardingStatus,
+          notes: onboardingNotes ?? null,
+        },
+      });
+
+      await tx.statusHistory.create({
+        data: {
+          userId: user.id,
+          changedById: req.user.id,
+          fromStatus: existing.onboardingStatus,
+          toStatus: onboardingStatus,
+          reason: onboardingNotes ?? null,
+        },
+      });
+
+      return user;
+    });
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'ONBOARDING_DECISION',
+      entityType: 'User',
+      entityId: updated.id,
+      metadata: { onboardingStatus },
     });
 
     await createNotification({
-      userId: user.id,
-      title: `Onboarding ${onboardingStatus}`,
+      userId: updated.id,
+      title: `Onboarding Status: ${onboardingStatus.replace(/_/g, ' ')}`,
       message:
-        onboardingStatus === 'APPROVED'
+        onboardingStatus === 'ONBOARDING_APPROVED'
           ? 'Congratulations! Your pre-onboarding has been approved.'
-          : `Your onboarding status is now ${onboardingStatus}.${onboardingNotes ? ` Note: ${onboardingNotes}` : ''}`,
+          : `Your onboarding status was updated to ${onboardingStatus.replace(/_/g, ' ')}.`,
       type: 'ONBOARDING',
       link: '/dashboard',
+      sendEmail: true,
     });
 
-    res.json({ success: true, data: user });
+    res.json({ success: true, data: updated });
   })
 );
 
@@ -257,9 +359,7 @@ router.delete(
   '/:id',
   authorize('SUPER_ADMIN'),
   asyncHandler(async (req, res) => {
-    if (req.params.id === req.user.id) {
-      throw new AppError('Cannot delete your own account', 400);
-    }
+    if (req.params.id === req.user.id) throw new AppError('Cannot delete your own account', 400);
     await prisma.user.delete({ where: { id: req.params.id } });
     res.json({ success: true, message: 'User deleted' });
   })

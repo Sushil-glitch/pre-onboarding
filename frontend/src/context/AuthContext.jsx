@@ -26,9 +26,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     loadUser();
-    const onUnauth = () => {
-      setUser(null);
-    };
+    const onUnauth = () => setUser(null);
     window.addEventListener('auth:unauthorized', onUnauth);
     return () => window.removeEventListener('auth:unauthorized', onUnauth);
   }, [loadUser]);
@@ -40,7 +38,12 @@ export function AuthProvider({ children }) {
     return res.data.user;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    try {
+      await api.post('/auth/logout', {});
+    } catch {
+      // ignore
+    }
     localStorage.removeItem('auth_token');
     setUser(null);
   };

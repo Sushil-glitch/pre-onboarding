@@ -26,9 +26,7 @@ router.get(
   '/',
   asyncHandler(async (req, res) => {
     const where = req.user.role === 'TRAINEE' ? { traineeId: req.user.id } : {};
-    if (req.query.traineeId && req.user.role !== 'TRAINEE') {
-      where.traineeId = req.query.traineeId;
-    }
+    if (req.query.traineeId && req.user.role !== 'TRAINEE') where.traineeId = req.query.traineeId;
 
     const items = await prisma.retrainingAssignment.findMany({
       where,
@@ -58,15 +56,12 @@ router.post(
         targetScore: req.body.targetScore ?? null,
         dueDate: req.body.dueDate ? new Date(req.body.dueDate) : null,
       },
-      include: {
-        trainee: { select: { id: true, fullName: true } },
-        module: { select: { id: true, title: true } },
-      },
+      include: { trainee: { select: { id: true, fullName: true } }, module: { select: { id: true, title: true } } },
     });
 
     await prisma.user.update({
       where: { id: req.body.traineeId },
-      data: { status: 'RETRAINING' },
+      data: { onboardingStatus: 'RETRAINING_REQUIRED' },
     });
 
     await createNotification({
@@ -74,7 +69,7 @@ router.post(
       title: 'Retraining Assigned',
       message: `Retraining has been assigned: ${req.body.reason}`,
       type: 'RETRAINING',
-      link: '/retraining',
+      link: '/feedback-retraining',
     });
 
     res.status(201).json({ success: true, data: item });
@@ -87,23 +82,17 @@ router.patch(
   asyncHandler(async (req, res) => {
     const existing = await prisma.retrainingAssignment.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError('Retraining assignment not found', 404);
-
-    if (req.user.role === 'TRAINEE' && existing.traineeId !== req.user.id) {
-      throw new AppError('Access denied', 403);
-    }
+    if (req.user.role === 'TRAINEE' && existing.traineeId !== req.user.id) throw new AppError('Access denied', 403);
 
     const updated = await prisma.retrainingAssignment.update({
       where: { id: req.params.id },
-      data: {
-        status: req.body.status,
-        completedAt: req.body.status === 'COMPLETED' ? new Date() : null,
-      },
+      data: { status: req.body.status, completedAt: req.body.status === 'COMPLETED' ? new Date() : null },
     });
 
     if (req.body.status === 'COMPLETED') {
       await prisma.user.update({
         where: { id: existing.traineeId },
-        data: { status: 'ONBOARDING' },
+        data: { onboardingStatus: 'ASSESSMENT_PENDING' },
       });
     }
 

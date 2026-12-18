@@ -1,12 +1,26 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, UserCheck, Building2 } from 'lucide-react';
+import { Plus, Search, UserCheck, Building2, Download } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
 import { Badge } from '../components/Badge';
 
+const ONBOARDING_OPTIONS = [
+  'NOT_STARTED',
+  'TRAINING_IN_PROGRESS',
+  'PRACTICE_IN_PROGRESS',
+  'ASSESSMENT_PENDING',
+  'UNDER_REVIEW',
+  'RETRAINING_REQUIRED',
+  'READY_FOR_ONBOARDING',
+  'ONBOARDING_APPROVED',
+  'REJECTED',
+];
+
 export function EmployeesPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const canManage = ['SUPER_ADMIN', 'HR'].includes(user.role);
 
   const [users, setUsers] = useState([]);
@@ -16,6 +30,8 @@ export function EmployeesPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [deptFilter, setDeptFilter] = useState('');
   const [onboardingFilter, setOnboardingFilter] = useState('');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
 
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({
@@ -33,23 +49,23 @@ export function EmployeesPage() {
   const [allocTrainerId, setAllocTrainerId] = useState('');
 
   const [onboardModal, setOnboardModal] = useState(null);
-  const [onboardStatus, setOnboardStatus] = useState('APPROVED');
+  const [onboardStatus, setOnboardStatus] = useState('ONBOARDING_APPROVED');
   const [onboardNotes, setOnboardNotes] = useState('');
 
-  const load = async () => {
+  const load = async (targetPage = page) => {
     setLoading(true);
     const params = new URLSearchParams();
+    params.set('page', String(targetPage));
+    params.set('limit', '15');
     if (search) params.set('search', search);
     if (roleFilter) params.set('role', roleFilter);
     if (deptFilter) params.set('departmentId', deptFilter);
     if (onboardingFilter) params.set('onboardingStatus', onboardingFilter);
 
     try {
-      const [uRes, dRes] = await Promise.all([
-        api.get(`/users?${params.toString()}`),
-        api.get('/departments'),
-      ]);
+      const [uRes, dRes] = await Promise.all([api.get(`/users?${params.toString()}`), api.get('/departments')]);
       setUsers(uRes.data);
+      setPagination(uRes.pagination || { total: uRes.data.length, totalPages: 1 });
       setDepartments(dRes.data);
     } finally {
       setLoading(false);
@@ -57,8 +73,8 @@ export function EmployeesPage() {
   };
 
   useEffect(() => {
-    load();
-  }, [roleFilter, deptFilter, onboardingFilter]);
+    load(page);
+  }, [roleFilter, deptFilter, onboardingFilter, page]);
 
   const trainers = users.filter((u) => u.role === 'TRAINER_MANAGER');
 
@@ -66,13 +82,11 @@ export function EmployeesPage() {
     e.preventDefault();
     setFormError('');
     try {
-      await api.post('/users', {
-        ...createForm,
-        departmentId: createForm.departmentId || null,
-      });
+      await api.post('/users', { ...createForm, departmentId: createForm.departmentId || null });
+      toast('Employee created successfully');
       setShowCreate(false);
       setCreateForm({ employeeCode: '', fullName: '', email: '', password: 'Password@123', role: 'TRAINEE', departmentId: '' });
-      load();
+      load(1);
     } catch (err) {
       setFormError(err.message);
     }
@@ -84,8 +98,9 @@ export function EmployeesPage() {
       departmentId: allocDeptId,
       trainerId: allocTrainerId || null,
     });
+    toast('Department & trainer allocated');
     setAllocModal(null);
-    load();
+    load(page);
   };
 
   const handleOnboarding = async (e) => {
@@ -94,8 +109,20 @@ export function EmployeesPage() {
       onboardingStatus: onboardStatus,
       onboardingNotes: onboardNotes,
     });
+    toast('Onboarding status updated');
     setOnboardModal(null);
-    load();
+    load(page);
+  };
+
+  const handleExportCsv = async () => {
+    const csv = await api.get('/users/export/csv');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'employees.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -105,15 +132,24 @@ export function EmployeesPage() {
           <h1 className="text-lg font-semibold text-slate-900">Employees & Onboarding</h1>
           <p className="text-xs text-slate-500">Manage employees, allocate departments, and grant final onboarding approval.</p>
         </div>
-        {canManage && (
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => setShowCreate((s) => !s)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-md"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-md"
           >
-            <Plus className="h-3.5 w-3.5" />
-            Add Employee
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
           </button>
-        )}
+          {canManage && (
+            <button
+              onClick={() => setShowCreate((s) => !s)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Employee
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filters */}
@@ -123,32 +159,29 @@ export function EmployeesPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && load()}
+            onKeyDown={(e) => e.key === 'Enter' && load(1)}
             placeholder="Search name, email, or code (Enter)..."
             className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md"
           />
         </div>
-        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+        <select value={roleFilter} onChange={(e) => { setPage(1); setRoleFilter(e.target.value); }} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
           <option value="">All Roles</option>
           <option value="TRAINEE">Trainee</option>
           <option value="TRAINER_MANAGER">Trainer / Manager</option>
           <option value="HR">HR</option>
           <option value="SUPER_ADMIN">Super Admin</option>
         </select>
-        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+        <select value={deptFilter} onChange={(e) => { setPage(1); setDeptFilter(e.target.value); }} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
           <option value="">All Departments</option>
-          {departments.map((d) => (
-            <option key={d.id} value={d.id}>{d.name}</option>
+          {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+        <select value={onboardingFilter} onChange={(e) => { setPage(1); setOnboardingFilter(e.target.value); }} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+          <option value="">All Onboarding</option>
+          {ONBOARDING_OPTIONS.map((opt) => (
+            <option key={opt} value={opt}>{opt.replace(/_/g, ' ')}</option>
           ))}
         </select>
-        <select value={onboardingFilter} onChange={(e) => setOnboardingFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
-          <option value="">All Onboarding</option>
-          <option value="PENDING">Pending</option>
-          <option value="APPROVED">Approved</option>
-          <option value="HOLD">Hold</option>
-          <option value="REJECTED">Rejected</option>
-        </select>
-        <button onClick={load} className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium">
+        <button onClick={() => load(1)} className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium">
           Apply
         </button>
       </div>
@@ -158,7 +191,7 @@ export function EmployeesPage() {
           <h2 className="text-sm font-semibold text-slate-900">New Employee</h2>
           {formError && <p className="text-xs text-rose-600">{formError}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <input required placeholder="Employee Code (e.g. EMP-010)" value={createForm.employeeCode} onChange={(e) => setCreateForm({ ...createForm, employeeCode: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <input required placeholder="Employee Code (e.g. AE-010)" value={createForm.employeeCode} onChange={(e) => setCreateForm({ ...createForm, employeeCode: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <input required placeholder="Full Name" value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <input required type="email" placeholder="Work Email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <input required type="password" placeholder="Initial Password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
@@ -170,14 +203,12 @@ export function EmployeesPage() {
             </select>
             <select value={createForm.departmentId} onChange={(e) => setCreateForm({ ...createForm, departmentId: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
               <option value="">Select Department</option>
-              {departments.map((d) => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
-            <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Create Employee</button>
+            <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Create Employee</button>
           </div>
         </form>
       )}
@@ -185,62 +216,73 @@ export function EmployeesPage() {
       {loading ? (
         <Loader label="Loading employees..." />
       ) : (
-        <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Employee</th>
-                <th className="px-4 py-2.5 font-medium">Role</th>
-                <th className="px-4 py-2.5 font-medium">Department</th>
-                <th className="px-4 py-2.5 font-medium">Status</th>
-                <th className="px-4 py-2.5 font-medium">Onboarding</th>
-                {canManage && <th className="px-4 py-2.5 font-medium text-right">Actions</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {users.map((u) => (
-                <tr key={u.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3">
-                    <p className="font-medium text-slate-900">{u.fullName}</p>
-                    <p className="text-slate-500">{u.employeeCode} · {u.email}</p>
-                  </td>
-                  <td className="px-4 py-3"><Badge value={u.role} /></td>
-                  <td className="px-4 py-3 text-slate-700">{u.department?.name || 'Unassigned'}</td>
-                  <td className="px-4 py-3"><Badge value={u.status} /></td>
-                  <td className="px-4 py-3"><Badge value={u.onboardingStatus} /></td>
-                  {canManage && (
-                    <td className="px-4 py-3 text-right space-x-2">
-                      <button
-                        onClick={() => {
-                          setAllocModal(u);
-                          setAllocDeptId(u.departmentId || (departments[0]?.id ?? ''));
-                          setAllocTrainerId(u.trainerId || '');
-                        }}
-                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
-                      >
-                        <Building2 className="h-3 w-3" />
-                        Allocate
-                      </button>
-                      {u.role === 'TRAINEE' && (
+        <>
+          <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Employee</th>
+                  <th className="px-4 py-2.5 font-medium">Role</th>
+                  <th className="px-4 py-2.5 font-medium">Department</th>
+                  <th className="px-4 py-2.5 font-medium">Account</th>
+                  <th className="px-4 py-2.5 font-medium">Onboarding</th>
+                  {canManage && <th className="px-4 py-2.5 font-medium text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {users.map((u) => (
+                  <tr key={u.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
+                      <p className="font-medium text-slate-900">{u.fullName}</p>
+                      <p className="text-slate-500">{u.employeeCode} · {u.email}</p>
+                    </td>
+                    <td className="px-4 py-3"><Badge value={u.role} /></td>
+                    <td className="px-4 py-3 text-slate-700">{u.department?.name || 'Unassigned'}</td>
+                    <td className="px-4 py-3"><Badge value={u.accountStatus} /></td>
+                    <td className="px-4 py-3"><Badge value={u.onboardingStatus} /></td>
+                    {canManage && (
+                      <td className="px-4 py-3 text-right space-x-2">
                         <button
                           onClick={() => {
-                            setOnboardModal(u);
-                            setOnboardStatus(u.onboardingStatus);
-                            setOnboardNotes(u.onboardingNotes || '');
+                            setAllocModal(u);
+                            setAllocDeptId(u.departmentId || (departments[0]?.id ?? ''));
+                            setAllocTrainerId(u.trainerId || '');
                           }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700"
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
                         >
-                          <UserCheck className="h-3 w-3" />
-                          Approval
+                          <Building2 className="h-3 w-3" />
+                          Allocate
                         </button>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                        {u.role === 'TRAINEE' && (
+                          <button
+                            onClick={() => {
+                              setOnboardModal(u);
+                              setOnboardStatus(u.onboardingStatus);
+                              setOnboardNotes(u.onboardingNotes || '');
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-teal-50 border border-teal-200 hover:bg-teal-100 text-teal-800"
+                          >
+                            <UserCheck className="h-3 w-3" />
+                            Approval
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Showing {users.length} of {pagination.total} employees</span>
+            <div className="flex items-center gap-2">
+              <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="px-2.5 py-1 border border-slate-200 rounded bg-white disabled:opacity-50">Prev</button>
+              <span>Page {page} of {Math.max(1, pagination.totalPages)}</span>
+              <button disabled={page >= pagination.totalPages} onClick={() => setPage((p) => p + 1)} className="px-2.5 py-1 border border-slate-200 rounded bg-white disabled:opacity-50">Next</button>
+            </div>
+          </div>
+        </>
       )}
 
       {/* Allocate Department Modal */}
@@ -252,24 +294,20 @@ export function EmployeesPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Department</label>
                 <select required value={allocDeptId} onChange={(e) => setAllocDeptId(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
-                  {departments.map((d) => (
-                    <option key={d.id} value={d.id}>{d.name}</option>
-                  ))}
+                  {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </div>
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Assigned Trainer</label>
                 <select value={allocTrainerId} onChange={(e) => setAllocTrainerId(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
                   <option value="">None</option>
-                  {trainers.map((t) => (
-                    <option key={t.id} value={t.id}>{t.fullName}</option>
-                  ))}
+                  {trainers.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
                 </select>
               </div>
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setAllocModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
-              <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Save Allocation</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Save Allocation</button>
             </div>
           </form>
         </div>
@@ -279,15 +317,14 @@ export function EmployeesPage() {
       {onboardModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <form onSubmit={handleOnboarding} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4">
-            <h3 className="text-sm font-semibold text-slate-900">Final Onboarding Decision — {onboardModal.fullName}</h3>
+            <h3 className="text-sm font-semibold text-slate-900">Onboarding Decision — {onboardModal.fullName}</h3>
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Decision</label>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
                 <select value={onboardStatus} onChange={(e) => setOnboardStatus(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
-                  <option value="PENDING">Pending</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="HOLD">Hold</option>
-                  <option value="REJECTED">Rejected</option>
+                  {ONBOARDING_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>{opt.replace(/_/g, ' ')}</option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -297,7 +334,7 @@ export function EmployeesPage() {
             </div>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setOnboardModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
-              <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Confirm Decision</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Confirm Decision</button>
             </div>
           </form>
         </div>

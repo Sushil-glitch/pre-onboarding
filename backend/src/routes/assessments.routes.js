@@ -5,15 +5,20 @@ const validate = require('../middleware/validate');
 const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
+const { logActivity } = require('../utils/audit');
 
 const router = express.Router();
 
 const questionInputSchema = z.object({
+  questionType: z.enum(['MCQ', 'MULTI_SELECT', 'TRUE_FALSE', 'SCENARIO', 'DESCRIPTIVE', 'AUDIO', 'PRACTICAL']).default('MCQ'),
+  category: z.string().default('General'),
   prompt: z.string().min(5),
-  options: z.array(z.string().min(1)).min(2).max(6),
-  correctOptionIndex: z.number().int().min(0),
+  options: z.array(z.string()).default([]),
+  correctOptionIndex: z.number().int().min(0).optional().nullable(),
+  correctIndices: z.array(z.number().int().min(0)).optional().nullable(),
   explanation: z.string().optional().nullable(),
-  points: z.number().int().min(1).default(1),
+  audioUrl: z.string().optional().nullable(),
+  points: z.number().int().min(1).default(25),
   orderIndex: z.number().int().min(1).optional(),
 });
 
@@ -25,17 +30,43 @@ const createAssessmentSchema = z.object({
   durationMinutes: z.number().int().min(1).max(180).default(20),
   passingScore: z.number().min(1).max(100).default(70),
   maxAttempts: z.number().int().min(1).max(50).default(3),
+  randomizeOrder: z.boolean().default(false),
+  deadline: z.string().optional().nullable(),
   isActive: z.boolean().default(true),
   questions: z.array(questionInputSchema).min(1),
 });
 
-const submitAttemptSchema = z.object({
-  answers: z.record(z.number().int().min(0)),
+const autosaveSchema = z.object({
+  answers: z.record(z.any()).optional(),
+  flaggedQuestions: z.array(z.string()).optional(),
 });
+
+const submitAttemptSchema = z.object({
+  answers: z.record(z.any()),
+  flaggedQuestions: z.array(z.string()).optional(),
+});
+
+const evaluateAttemptSchema = z.object({
+  score: z.number().min(0).max(100),
+  evaluationNotes: z.string().min(2).max(2000),
+});
+
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function stripAnswerKeys(questions) {
+  return questions.map(({ correctOptionIndex, correctIndices, explanation, ...safe }) => safe);
+}
 
 router.use(authenticate);
 
-// List assessments (Practice & Final separated via ?type=PRACTICE|FINAL)
+// List assessments
 router.get(
   '/',
   asyncHandler(async (req, res) => {
@@ -48,6 +79,7 @@ router.get(
       where.OR = [
         { departmentId: null },
         ...(req.user.departmentId ? [{ departmentId: req.user.departmentId }] : []),
+        { assignments: { some: { traineeId: req.user.id } } },
       ];
     } else if (departmentId) {
       where.departmentId = departmentId;
@@ -71,7 +103,7 @@ router.get(
   })
 );
 
-// Attempt history (must come before /:id)
+// Attempt history
 router.get(
   '/attempts/history',
   asyncHandler(async (req, res) => {
@@ -94,9 +126,7 @@ router.get(
       include: {
         assessment: { select: { id: true, title: true, type: true, passingScore: true, durationMinutes: true } },
         trainee: { select: { id: true, fullName: true, employeeCode: true, department: { select: { name: true } } } },
-        feedback: {
-          include: { trainer: { select: { id: true, fullName: true } } },
-        },
+        feedback: { include: { trainer: { select: { id: true, fullName: true } } } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -105,20 +135,14 @@ router.get(
   })
 );
 
-// Get single attempt details (answer key ONLY visible after submission!)
+// Get single attempt (answer key NEVER visible before submission)
 router.get(
   '/attempts/:attemptId',
   asyncHandler(async (req, res) => {
     const attempt = await prisma.assessmentAttempt.findUnique({
       where: { id: req.params.attemptId },
       include: {
-        assessment: {
-          include: {
-            questions: {
-              orderBy: { orderIndex: 'asc' },
-            },
-          },
-        },
+        assessment: { include: { questions: { orderBy: { orderIndex: 'asc' } } } },
         trainee: { select: { id: true, fullName: true, employeeCode: true } },
       },
     });
@@ -128,25 +152,15 @@ router.get(
       throw new AppError('Access denied', 403);
     }
 
-    const isCompleted = attempt.status === 'SUBMITTED' || attempt.status === 'TIMED_OUT';
-
-    // CRITICAL: Never expose correctOptionIndex or explanation before submission for trainees
-    const questions = attempt.assessment.questions.map((q) => {
-      if (req.user.role === 'TRAINEE' && !isCompleted) {
-        const { correctOptionIndex, explanation, ...safeQuestion } = q;
-        return safeQuestion;
-      }
-      return q;
-    });
+    const isCompleted = ['SUBMITTED', 'TIMED_OUT', 'EVALUATED'].includes(attempt.status);
+    const snapshot = Array.isArray(attempt.questionSnapshot) ? attempt.questionSnapshot : attempt.assessment.questions;
+    const questions = req.user.role === 'TRAINEE' && !isCompleted ? stripAnswerKeys(snapshot) : snapshot;
 
     res.json({
       success: true,
       data: {
         ...attempt,
-        assessment: {
-          ...attempt.assessment,
-          questions,
-        },
+        assessment: { ...attempt.assessment, questions },
       },
     });
   })
@@ -161,43 +175,32 @@ router.get(
       where: { id: req.params.id },
       include: {
         department: { select: { id: true, name: true, code: true } },
-        questions: {
-          orderBy: { orderIndex: 'asc' },
-          select: {
-            id: true,
-            prompt: true,
-            options: true,
-            points: true,
-            orderIndex: true,
-            ...(isStaff ? { correctOptionIndex: true, explanation: true } : {}),
-          },
-        },
+        questions: { orderBy: { orderIndex: 'asc' } },
       },
     });
 
     if (!assessment) throw new AppError('Assessment not found', 404);
-    res.json({ success: true, data: assessment });
+    res.json({
+      success: true,
+      data: {
+        ...assessment,
+        questions: isStaff ? assessment.questions : stripAnswerKeys(assessment.questions),
+      },
+    });
   })
 );
 
-// Create assessment + questions
+// Create assessment
 router.post(
   '/',
   authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   validate(createAssessmentSchema),
   asyncHandler(async (req, res) => {
-    const { questions, ...assessmentData } = req.body;
-
-    // Validate correctOptionIndex bounds
-    for (const q of questions) {
-      if (q.correctOptionIndex >= q.options.length) {
-        throw new AppError('correctOptionIndex must be within options length', 400);
-      }
-    }
-
+    const { questions, deadline, ...assessmentData } = req.body;
     const assessment = await prisma.assessment.create({
       data: {
         ...assessmentData,
+        deadline: deadline ? new Date(deadline) : null,
         createdById: req.user.id,
         questions: {
           create: questions.map((q, idx) => ({
@@ -222,46 +225,36 @@ router.delete(
   })
 );
 
-// Start a timed assessment attempt (returns questions WITHOUT answer keys)
+// Start timed attempt (snapshots questions so future edits never alter historical results)
 router.post(
   '/:id/start',
   asyncHandler(async (req, res) => {
     const assessment = await prisma.assessment.findUnique({
       where: { id: req.params.id },
-      include: {
-        questions: {
-          orderBy: { orderIndex: 'asc' },
-          select: {
-            id: true,
-            prompt: true,
-            options: true,
-            points: true,
-            orderIndex: true,
-          },
-        },
-      },
+      include: { questions: { orderBy: { orderIndex: 'asc' } } },
     });
 
     if (!assessment) throw new AppError('Assessment not found', 404);
     if (!assessment.isActive) throw new AppError('Assessment is currently inactive', 400);
+    if (assessment.deadline && new Date() > assessment.deadline) {
+      throw new AppError('Assessment deadline has passed', 400);
+    }
 
-    // Check for existing active IN_PROGRESS attempt
     const existingActive = await prisma.assessmentAttempt.findFirst({
-      where: {
-        assessmentId: assessment.id,
-        traineeId: req.user.id,
-        status: 'IN_PROGRESS',
-      },
+      where: { assessmentId: assessment.id, traineeId: req.user.id, status: 'IN_PROGRESS' },
     });
 
     if (existingActive) {
       if (new Date() <= existingActive.expiresAt) {
+        const snap = Array.isArray(existingActive.questionSnapshot) ? existingActive.questionSnapshot : assessment.questions;
         return res.json({
           success: true,
-          data: { attempt: existingActive, assessment },
+          data: {
+            attempt: existingActive,
+            assessment: { ...assessment, questions: stripAnswerKeys(snap) },
+          },
         });
       }
-      // Mark expired attempt as TIMED_OUT
       await prisma.assessmentAttempt.update({
         where: { id: existingActive.id },
         data: { status: 'TIMED_OUT', submittedAt: existingActive.expiresAt, score: 0, passed: false },
@@ -271,11 +264,11 @@ router.post(
     const attemptCount = await prisma.assessmentAttempt.count({
       where: { assessmentId: assessment.id, traineeId: req.user.id },
     });
-
     if (attemptCount >= assessment.maxAttempts) {
       throw new AppError(`Maximum attempts (${assessment.maxAttempts}) reached for this assessment`, 400);
     }
 
+    const orderedQuestions = assessment.randomizeOrder ? shuffleArray(assessment.questions) : assessment.questions;
     const startedAt = new Date();
     const expiresAt = new Date(startedAt.getTime() + assessment.durationMinutes * 60 * 1000);
 
@@ -286,82 +279,185 @@ router.post(
         status: 'IN_PROGRESS',
         startedAt,
         expiresAt,
+        questionSnapshot: orderedQuestions,
       },
     });
 
     res.status(201).json({
       success: true,
-      data: { attempt, assessment },
+      data: {
+        attempt,
+        assessment: { ...assessment, questions: stripAnswerKeys(orderedQuestions) },
+      },
     });
   })
 );
 
-// Submit attempt & auto-score
+// Autosave answers & flagged questions
+router.patch(
+  '/attempts/:attemptId/autosave',
+  validate(autosaveSchema),
+  asyncHandler(async (req, res) => {
+    const attempt = await prisma.assessmentAttempt.findUnique({ where: { id: req.params.attemptId } });
+    if (!attempt) throw new AppError('Attempt not found', 404);
+    if (attempt.traineeId !== req.user.id) throw new AppError('Access denied', 403);
+    if (attempt.status !== 'IN_PROGRESS') throw new AppError('Attempt already submitted', 400);
+
+    const updated = await prisma.assessmentAttempt.update({
+      where: { id: attempt.id },
+      data: {
+        ...(req.body.answers !== undefined ? { answers: req.body.answers } : {}),
+        ...(req.body.flaggedQuestions !== undefined ? { flaggedQuestions: req.body.flaggedQuestions } : {}),
+      },
+      select: { id: true, answers: true, flaggedQuestions: true },
+    });
+
+    res.json({ success: true, data: updated });
+  })
+);
+
+// Transactional submit & auto-score
 router.post(
   '/attempts/:attemptId/submit',
   validate(submitAttemptSchema),
   asyncHandler(async (req, res) => {
     const attempt = await prisma.assessmentAttempt.findUnique({
       where: { id: req.params.attemptId },
-      include: {
-        assessment: {
-          include: { questions: { orderBy: { orderIndex: 'asc' } } },
-        },
-      },
+      include: { assessment: { include: { questions: { orderBy: { orderIndex: 'asc' } } } } },
     });
 
     if (!attempt) throw new AppError('Attempt not found', 404);
-    if (attempt.traineeId !== req.user.id && req.user.role === 'TRAINEE') {
-      throw new AppError('Access denied', 403);
-    }
-    if (attempt.status !== 'IN_PROGRESS') {
-      throw new AppError('Attempt has already been submitted', 400);
-    }
+    if (attempt.traineeId !== req.user.id && req.user.role === 'TRAINEE') throw new AppError('Access denied', 403);
+    if (attempt.status !== 'IN_PROGRESS') throw new AppError('Attempt has already been submitted', 400);
 
     const now = new Date();
     const graceMs = 15 * 1000;
     const isTimedOut = now.getTime() > attempt.expiresAt.getTime() + graceMs;
 
+    const questions = Array.isArray(attempt.questionSnapshot) ? attempt.questionSnapshot : attempt.assessment.questions;
+    const answers = req.body.answers || {};
     let totalPoints = 0;
     let earnedPoints = 0;
-    const answers = req.body.answers || {};
+    let manualEvaluationPending = false;
+    const categoryStats = {};
 
-    for (const q of attempt.assessment.questions) {
+    for (const q of questions) {
       totalPoints += q.points;
-      if (answers[q.id] === q.correctOptionIndex) {
+      const cat = q.category || 'General';
+      if (!categoryStats[cat]) categoryStats[cat] = { earned: 0, total: 0 };
+      categoryStats[cat].total += q.points;
+
+      if (['DESCRIPTIVE', 'PRACTICAL'].includes(q.questionType)) {
+        manualEvaluationPending = true;
+      } else if (q.questionType === 'MULTI_SELECT' && Array.isArray(q.correctIndices)) {
+        const userArr = Array.isArray(answers[q.id]) ? [...answers[q.id]].sort() : [];
+        const expectedArr = [...q.correctIndices].sort();
+        if (JSON.stringify(userArr) === JSON.stringify(expectedArr)) {
+          earnedPoints += q.points;
+          categoryStats[cat].earned += q.points;
+        }
+      } else if (answers[q.id] === q.correctOptionIndex) {
         earnedPoints += q.points;
+        categoryStats[cat].earned += q.points;
       }
     }
 
     const score = totalPoints > 0 ? Math.round((earnedPoints / totalPoints) * 1000) / 10 : 0;
-    const passed = score >= attempt.assessment.passingScore;
+    const passed = !manualEvaluationPending && score >= attempt.assessment.passingScore;
     const timeSpentSeconds = Math.max(1, Math.round((now.getTime() - attempt.startedAt.getTime()) / 1000));
+    const categoryBreakdown = Object.entries(categoryStats).map(([category, v]) => ({
+      category,
+      score: v.total > 0 ? Math.round((v.earned / v.total) * 100) : 0,
+    }));
 
-    const updated = await prisma.assessmentAttempt.update({
-      where: { id: attempt.id },
-      data: {
-        status: isTimedOut ? 'TIMED_OUT' : 'SUBMITTED',
-        submittedAt: now,
-        answers,
-        score,
-        earnedPoints,
-        totalPoints,
-        passed,
-        timeSpentSeconds,
-      },
-      include: {
-        assessment: {
-          include: { questions: { orderBy: { orderIndex: 'asc' } } },
+    const updated = await prisma.$transaction(async (tx) => {
+      const resAttempt = await tx.assessmentAttempt.update({
+        where: { id: attempt.id },
+        data: {
+          status: isTimedOut ? 'TIMED_OUT' : 'SUBMITTED',
+          submittedAt: now,
+          answers,
+          ...(req.body.flaggedQuestions ? { flaggedQuestions: req.body.flaggedQuestions } : {}),
+          score,
+          earnedPoints,
+          totalPoints,
+          accuracy: score,
+          passed,
+          categoryBreakdown,
+          timeSpentSeconds,
+          manualEvaluationPending,
         },
-      },
+        include: { assessment: { include: { questions: { orderBy: { orderIndex: 'asc' } } } } },
+      });
+
+      if (attempt.assessment.type === 'FINAL' && req.user.role === 'TRAINEE') {
+        await tx.user.update({
+          where: { id: attempt.traineeId },
+          data: { onboardingStatus: passed ? 'UNDER_REVIEW' : 'RETRAINING_REQUIRED' },
+        });
+      }
+
+      return resAttempt;
+    });
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'ASSESSMENT_SUBMITTED',
+      entityType: 'AssessmentAttempt',
+      entityId: updated.id,
+      metadata: { score, passed, type: attempt.assessment.type },
     });
 
     await createNotification({
       userId: attempt.traineeId,
       title: `${attempt.assessment.type === 'FINAL' ? 'Final' : 'Practice'} Assessment ${passed ? 'Passed' : 'Completed'}`,
-      message: `You scored ${score}% on "${attempt.assessment.title}" (${passed ? 'Passed' : 'Below passing threshold'}).`,
+      message: `You scored ${score}% on "${attempt.assessment.title}".`,
       type: 'ASSESSMENT',
-      link: `/assessments/${attempt.assessmentId}`,
+      link: `/assessments/${attempt.assessment.type.toLowerCase()}`,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        ...updated,
+        assessment: { ...updated.assessment, questions },
+      },
+    });
+  })
+);
+
+// Manual trainer evaluation for descriptive / practical attempts
+router.patch(
+  '/attempts/:attemptId/evaluate',
+  authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
+  validate(evaluateAttemptSchema),
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.assessmentAttempt.findUnique({
+      where: { id: req.params.attemptId },
+      include: { assessment: true },
+    });
+    if (!existing) throw new AppError('Attempt not found', 404);
+
+    const passed = req.body.score >= existing.assessment.passingScore;
+    const updated = await prisma.assessmentAttempt.update({
+      where: { id: existing.id },
+      data: {
+        score: req.body.score,
+        accuracy: req.body.score,
+        passed,
+        status: 'EVALUATED',
+        manualEvaluationPending: false,
+        evaluatedById: req.user.id,
+        evaluationNotes: req.body.evaluationNotes,
+      },
+    });
+
+    await createNotification({
+      userId: existing.traineeId,
+      title: 'Assessment Evaluated',
+      message: `Trainer evaluated "${existing.assessment.title}": ${req.body.score}% (${passed ? 'Passed' : 'Needs Retraining'}).`,
+      type: 'FEEDBACK',
+      link: '/attempts',
     });
 
     res.json({ success: true, data: updated });

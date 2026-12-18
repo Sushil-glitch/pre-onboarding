@@ -1,0 +1,45 @@
+{
+  "info": {
+    "name": "OnboardPro Pre-Onboarding API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000/api/v1" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth - Login",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/login",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\"email\":\"superadmin.ae@gmail.com\",\"password\":\"superadmin@123\"}" }
+      }
+    },
+    {
+      "name": "Users - List Employees",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/users",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    },
+    {
+      "name": "Assessments - Start Attempt",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/assessments/:id/start",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    },
+    {
+      "name": "Reports - Dashboard",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/analytics/dashboard",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+      }
+    }
+  ]
+}

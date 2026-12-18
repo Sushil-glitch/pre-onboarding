@@ -4,8 +4,8 @@ const bcrypt = require('bcryptjs');
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('Seeding Call Audit & SalesPoint Pre-Onboarding database...');
-  const passwordHash = await bcrypt.hash('Password@123', 10);
+  console.log('Seeding Call Audit & SalesPoint Pre-Onboarding database (v1)...');
+  const defaultHash = await bcrypt.hash('Password@123', 10);
 
   // 1. Departments
   const callAuditDept = await prisma.department.upsert({
@@ -28,98 +28,7 @@ async function main() {
     },
   });
 
-  // 2. Users (4 Roles)
-  const superAdmin = await prisma.user.upsert({
-    where: { email: 'superadmin@company.com' },
-    update: {},
-    create: {
-      employeeCode: 'EMP-001',
-      fullName: 'Aarav Mehta',
-      email: 'superadmin@company.com',
-      passwordHash,
-      role: 'SUPER_ADMIN',
-      status: 'ACTIVE',
-      onboardingStatus: 'APPROVED',
-    },
-  });
-
-  const hrUser = await prisma.user.upsert({
-    where: { email: 'hr@company.com' },
-    update: {},
-    create: {
-      employeeCode: 'EMP-002',
-      fullName: 'Priya Nair',
-      email: 'hr@company.com',
-      passwordHash,
-      role: 'HR',
-      status: 'ACTIVE',
-      onboardingStatus: 'APPROVED',
-    },
-  });
-
-  const auditTrainer = await prisma.user.upsert({
-    where: { email: 'trainer.audit@company.com' },
-    update: {},
-    create: {
-      employeeCode: 'EMP-003',
-      fullName: 'Rohan Kulkarni',
-      email: 'trainer.audit@company.com',
-      passwordHash,
-      role: 'TRAINER_MANAGER',
-      status: 'ACTIVE',
-      departmentId: callAuditDept.id,
-      onboardingStatus: 'APPROVED',
-    },
-  });
-
-  const salesTrainer = await prisma.user.upsert({
-    where: { email: 'trainer.sales@company.com' },
-    update: {},
-    create: {
-      employeeCode: 'EMP-004',
-      fullName: 'Sneha Verma',
-      email: 'trainer.sales@company.com',
-      passwordHash,
-      role: 'TRAINER_MANAGER',
-      status: 'ACTIVE',
-      departmentId: salesPointDept.id,
-      onboardingStatus: 'APPROVED',
-    },
-  });
-
-  const auditTrainee = await prisma.user.upsert({
-    where: { email: 'trainee.audit@company.com' },
-    update: {},
-    create: {
-      employeeCode: 'EMP-005',
-      fullName: 'Karan Sharma',
-      email: 'trainee.audit@company.com',
-      passwordHash,
-      role: 'TRAINEE',
-      status: 'ONBOARDING',
-      departmentId: callAuditDept.id,
-      trainerId: auditTrainer.id,
-      onboardingStatus: 'PENDING',
-    },
-  });
-
-  const salesTrainee = await prisma.user.upsert({
-    where: { email: 'trainee.sales@company.com' },
-    update: {},
-    create: {
-      employeeCode: 'EMP-006',
-      fullName: 'Ananya Iyer',
-      email: 'trainee.sales@company.com',
-      passwordHash,
-      role: 'TRAINEE',
-      status: 'ONBOARDING',
-      departmentId: salesPointDept.id,
-      trainerId: salesTrainer.id,
-      onboardingStatus: 'PENDING',
-    },
-  });
-
-  // Requested quick-access accounts
+  // 2. Users (including requested quick-access AE accounts)
   const aeSuperAdmin = await prisma.user.upsert({
     where: { email: 'superadmin.ae@gmail.com' },
     update: {},
@@ -129,8 +38,8 @@ async function main() {
       email: 'superadmin.ae@gmail.com',
       passwordHash: await bcrypt.hash('superadmin@123', 10),
       role: 'SUPER_ADMIN',
-      status: 'ACTIVE',
-      onboardingStatus: 'APPROVED',
+      accountStatus: 'ACTIVE',
+      onboardingStatus: 'ONBOARDING_APPROVED',
     },
   });
 
@@ -143,13 +52,13 @@ async function main() {
       email: 'manager.ae@gmail.com',
       passwordHash: await bcrypt.hash('manager@123', 10),
       role: 'TRAINER_MANAGER',
-      status: 'ACTIVE',
+      accountStatus: 'ACTIVE',
       departmentId: callAuditDept.id,
-      onboardingStatus: 'APPROVED',
+      onboardingStatus: 'ONBOARDING_APPROVED',
     },
   });
 
-  await prisma.user.upsert({
+  const aeEmployee = await prisma.user.upsert({
     where: { email: 'employee.ae@gmail.com' },
     update: {},
     create: {
@@ -158,69 +67,119 @@ async function main() {
       email: 'employee.ae@gmail.com',
       passwordHash: await bcrypt.hash('employee@123', 10),
       role: 'TRAINEE',
-      status: 'ONBOARDING',
+      accountStatus: 'ACTIVE',
       departmentId: callAuditDept.id,
       trainerId: aeManager.id,
-      onboardingStatus: 'PENDING',
+      onboardingStatus: 'TRAINING_IN_PROGRESS',
     },
   });
 
-  // 3. Training Modules
-  const existingModules = await prisma.trainingModule.count();
-  if (existingModules === 0) {
-    await prisma.trainingModule.createMany({
-      data: [
-        {
-          title: 'Workplace Compliance & Data Security',
-          description: 'Mandatory PCI-DSS, PII handling, and customer privacy standards.',
-          content:
-            '1. Never record or store full card numbers or CVV.\n2. Always verify two customer identifiers before sharing account details.\n3. Report suspected data incidents within 15 minutes to Compliance.',
-          durationMinutes: 25,
-          orderIndex: 1,
-          isRequired: true,
-          departmentId: null,
-          createdById: hrUser.id,
+  const hrUser = await prisma.user.upsert({
+    where: { email: 'hr@company.com' },
+    update: {},
+    create: {
+      employeeCode: 'EMP-002',
+      fullName: 'Priya Nair',
+      email: 'hr@company.com',
+      passwordHash: defaultHash,
+      role: 'HR',
+      accountStatus: 'ACTIVE',
+      onboardingStatus: 'ONBOARDING_APPROVED',
+    },
+  });
+
+  const salesTrainer = await prisma.user.upsert({
+    where: { email: 'trainer.sales@company.com' },
+    update: {},
+    create: {
+      employeeCode: 'EMP-004',
+      fullName: 'Sneha Verma',
+      email: 'trainer.sales@company.com',
+      passwordHash: defaultHash,
+      role: 'TRAINER_MANAGER',
+      accountStatus: 'ACTIVE',
+      departmentId: salesPointDept.id,
+      onboardingStatus: 'ONBOARDING_APPROVED',
+    },
+  });
+
+  const salesTrainee = await prisma.user.upsert({
+    where: { email: 'trainee.sales@company.com' },
+    update: {},
+    create: {
+      employeeCode: 'EMP-006',
+      fullName: 'Ananya Iyer',
+      email: 'trainee.sales@company.com',
+      passwordHash: defaultHash,
+      role: 'TRAINEE',
+      accountStatus: 'ACTIVE',
+      departmentId: salesPointDept.id,
+      trainerId: salesTrainer.id,
+      onboardingStatus: 'NOT_STARTED',
+    },
+  });
+
+  // 3. Platform Settings
+  await prisma.platformSetting.upsert({
+    where: { key: 'default_passing_score' },
+    update: {},
+    create: { key: 'default_passing_score', value: 75, description: 'Default passing percentage for final exams' },
+  });
+
+  // 4. Training Modules
+  if ((await prisma.trainingModule.count()) === 0) {
+    await prisma.trainingModule.create({
+      data: {
+        title: 'Workplace Compliance & Data Security',
+        description: 'Mandatory PCI-DSS, PII handling, and customer privacy standards.',
+        content:
+          '1. Never record or store full card numbers or CVV.\n2. Always verify two customer identifiers before sharing account details.\n3. Report suspected data incidents within 15 minutes to Compliance.',
+        durationMinutes: 25,
+        orderIndex: 1,
+        isRequired: true,
+        status: 'PUBLISHED',
+        createdById: hrUser.id,
+        materials: {
+          create: [
+            { title: 'Compliance SOP Handbook', type: 'SOP', contentText: 'Standard operating procedure for PII & PCI compliance.', orderIndex: 1 },
+          ],
         },
-        {
-          title: 'Call Audit Rubric & QA Scoring Framework',
-          description: 'Learn how to score greeting, disclosure, active listening, and fatal compliance errors.',
-          content:
-            'Every call is evaluated across 5 pillars:\n- Opening & Recording Disclosure (15%)\n- Customer Verification (20%)\n- Issue Diagnosis & Empathy (25%)\n- Policy Accuracy (25%)\n- Closing & Next Steps (15%)\nMissing a mandatory recording disclosure is a Zero-Tolerance Fatal Error.',
-          durationMinutes: 35,
-          orderIndex: 2,
-          isRequired: true,
-          departmentId: callAuditDept.id,
-          createdById: auditTrainer.id,
-        },
-        {
-          title: 'SalesPoint Consultative Pitch & SPIN Framework',
-          description: 'Structuring discovery questions, value framing, and closing techniques.',
-          content:
-            'SalesPoint reps follow the SPIN methodology:\n- Situation: Understand current workflow\n- Problem: Identify friction and cost\n- Implication: Quantify impact of inaction\n- Need-Payoff: Present SalesPoint ROI clearly before quoting price.',
-          durationMinutes: 40,
-          orderIndex: 2,
-          isRequired: true,
-          departmentId: salesPointDept.id,
-          createdById: salesTrainer.id,
-        },
-        {
-          title: 'De-escalation & Objection Handling',
-          description: 'Proven frameworks for handling pricing pushback and frustrated callers.',
-          content:
-            'Use LAER: Listen, Acknowledge, Explore, Respond. Never interrupt an upset customer; validate their concern before pivoting to resolution.',
-          durationMinutes: 30,
-          orderIndex: 3,
-          isRequired: true,
-          departmentId: null,
-          createdById: superAdmin.id,
-        },
-      ],
+      },
+    });
+
+    await prisma.trainingModule.create({
+      data: {
+        title: 'Call Audit Rubric & QA Scoring Framework',
+        description: 'Learn how to score greeting, disclosure, active listening, and fatal compliance errors.',
+        content:
+          'Every call is evaluated across 5 pillars:\n- Opening & Recording Disclosure (15%)\n- Customer Verification (20%)\n- Issue Diagnosis & Empathy (25%)\n- Policy Accuracy (25%)\n- Closing & Next Steps (15%)',
+        durationMinutes: 35,
+        orderIndex: 2,
+        isRequired: true,
+        status: 'PUBLISHED',
+        departmentId: callAuditDept.id,
+        createdById: aeManager.id,
+      },
+    });
+
+    await prisma.trainingModule.create({
+      data: {
+        title: 'SalesPoint Consultative Pitch & SPIN Framework',
+        description: 'Structuring discovery questions, value framing, and closing techniques.',
+        content:
+          'SalesPoint reps follow the SPIN methodology: Situation, Problem, Implication, Need-Payoff.',
+        durationMinutes: 40,
+        orderIndex: 2,
+        isRequired: true,
+        status: 'PUBLISHED',
+        departmentId: salesPointDept.id,
+        createdById: salesTrainer.id,
+      },
     });
   }
 
-  // 4. Call Audit Scenarios
-  const existingCallAudits = await prisma.callAuditScenario.count();
-  if (existingCallAudits === 0) {
+  // 5. Call Audit Scenarios
+  if ((await prisma.callAuditScenario.count()) === 0) {
     await prisma.callAuditScenario.create({
       data: {
         title: 'Inbound Billing Dispute — Missing Disclosure Check',
@@ -228,28 +187,26 @@ async function main() {
         callType: 'Inbound Support',
         durationSeconds: 195,
         departmentId: callAuditDept.id,
-        createdById: auditTrainer.id,
+        createdById: aeManager.id,
         transcript: [
           { speaker: 'Agent', timestamp: '00:02', text: 'Thank you for calling Support, my name is Maya. How can I help you today?' },
           { speaker: 'Customer', timestamp: '00:08', text: 'Hi, I was charged twice for my monthly subscription!' },
           { speaker: 'Agent', timestamp: '00:14', text: 'I completely understand how frustrating that is. Let me check your account. Can you confirm your registered email and last 4 digits of your phone?' },
           { speaker: 'Customer', timestamp: '00:25', text: 'Sure, it is alex@example.com and 4491.' },
           { speaker: 'Agent', timestamp: '00:34', text: 'Thank you. I see the duplicate pending authorization. I have initiated a reversal which reflects in 3-5 business days.' },
-          { speaker: 'Customer', timestamp: '00:48', text: 'Okay, thank you for fixing it quickly.' },
         ],
         checklistItems: [
-          { id: 'c1', criterion: 'Agent stated name and brand greeting', weight: 20, expectedPass: true },
-          { id: 'c2', criterion: 'Agent stated call recording disclosure', weight: 30, expectedPass: false },
-          { id: 'c3', criterion: 'Agent verified two customer identifiers', weight: 25, expectedPass: true },
-          { id: 'c4', criterion: 'Agent showed empathy and clear timeline', weight: 25, expectedPass: true },
+          { id: 'c1', criterion: 'Agent stated name and brand greeting', category: 'Customer Greeting', weight: 20, expectedPass: true },
+          { id: 'c2', criterion: 'Agent stated call recording disclosure', category: 'Process Compliance', weight: 30, expectedPass: false },
+          { id: 'c3', criterion: 'Agent verified two customer identifiers', category: 'Customer Verification', weight: 25, expectedPass: true },
+          { id: 'c4', criterion: 'Agent showed empathy and clear timeline', category: 'Problem Resolution', weight: 25, expectedPass: true },
         ],
       },
     });
   }
 
-  // 5. Mock Sales Scenarios
-  const existingMockSales = await prisma.mockSalesScenario.count();
-  if (existingMockSales === 0) {
+  // 6. Mock Sales Scenarios (with branching conversation nodes)
+  if ((await prisma.mockSalesScenario.count()) === 0) {
     await prisma.mockSalesScenario.create({
       data: {
         title: 'SMB Retail Owner — Price & Switching Cost Objection',
@@ -264,6 +221,25 @@ async function main() {
           { id: 'e2', criterion: 'Price Objection Handling', maxPoints: 35 },
           { id: 'e3', criterion: 'Migration Assurance & Clear CTA', maxPoints: 30 },
         ],
+        branchingNodes: [
+          {
+            id: 'n1',
+            prompt: 'Customer: "Your monthly price is double what I pay now. Why should I switch?"',
+            options: [
+              { label: 'Offer an immediate 40% discount without asking questions', points: 5, nextNodeId: 'n2' },
+              { label: 'Acknowledge the cost and ask how many hours/week are spent reconciling 3 stores manually', points: 25, nextNodeId: 'n2' },
+              { label: 'Tell them cheap tools are unreliable', points: 0, nextNodeId: 'n2' },
+            ],
+          },
+          {
+            id: 'n2',
+            prompt: 'Customer: "Even if it saves time, migrating 4,000 SKUs will disrupt weekend sales."',
+            options: [
+              { label: 'Explain our 24-hour off-peak guided SKU migration with zero weekend downtime', points: 25, nextNodeId: null },
+              { label: 'Tell them to close the store for a day', points: 0, nextNodeId: null },
+            ],
+          },
+        ],
         idealPitch:
           'Acknowledge current setup, quantify hours lost to manual reconciliation across 3 stores, highlight automated SKU migration in under 24 hours with zero weekend downtime, and propose a 15-minute live store walkthrough.',
         departmentId: salesPointDept.id,
@@ -272,9 +248,8 @@ async function main() {
     });
   }
 
-  // 6. Assessments (Separate PRACTICE vs FINAL)
-  const existingAssessments = await prisma.assessment.count();
-  if (existingAssessments === 0) {
+  // 7. Assessments (PRACTICE & FINAL)
+  if ((await prisma.assessment.count()) === 0) {
     await prisma.assessment.create({
       data: {
         title: 'Call Audit Practice Drill',
@@ -284,11 +259,14 @@ async function main() {
         durationMinutes: 15,
         passingScore: 70,
         maxAttempts: 10,
-        createdById: auditTrainer.id,
+        randomizeOrder: true,
+        createdById: aeManager.id,
         questions: {
           create: [
             {
               orderIndex: 1,
+              questionType: 'MCQ',
+              category: 'Compliance',
               prompt: 'Which omission is classified as a Zero-Tolerance Fatal Error on an inbound audit?',
               options: [
                 'Slightly long hold time under 45 seconds',
@@ -302,25 +280,22 @@ async function main() {
             },
             {
               orderIndex: 2,
-              prompt: 'How many customer identifiers must be verified before disclosing account billing details?',
-              options: ['None', 'At least one', 'At least two', 'Four'],
-              correctOptionIndex: 2,
+              questionType: 'TRUE_FALSE',
+              category: 'Verification',
+              prompt: 'True or False: Only one customer identifier is required before disclosing billing history.',
+              options: ['True', 'False'],
+              correctOptionIndex: 1,
               explanation: 'Policy requires two independent customer identifiers.',
               points: 25,
             },
             {
               orderIndex: 3,
-              prompt: 'When an agent interrupts an upset caller, which QA pillar is penalized?',
-              options: ['Active Listening & Empathy', 'System Navigation', 'Call Disposition', 'Hold Etiquette'],
-              correctOptionIndex: 0,
-              points: 25,
-            },
-            {
-              orderIndex: 4,
-              prompt: 'How quickly must a suspected PII exposure be escalated to Compliance?',
-              options: ['End of shift', 'Within 15 minutes', 'Within 48 hours', 'Weekly review'],
-              correctOptionIndex: 1,
-              points: 25,
+              questionType: 'MULTI_SELECT',
+              category: 'QA Pillars',
+              prompt: 'Select ALL pillars included in the 5-pillar Call Audit rubric:',
+              options: ['Opening & Disclosure', 'Customer Verification', 'Personal Social Media Check', 'Policy Accuracy'],
+              correctIndices: [0, 1, 3],
+              points: 50,
             },
           ],
         },
@@ -336,36 +311,26 @@ async function main() {
         durationMinutes: 20,
         passingScore: 75,
         maxAttempts: 3,
-        createdById: auditTrainer.id,
+        createdById: aeManager.id,
         questions: {
           create: [
             {
               orderIndex: 1,
+              questionType: 'MCQ',
+              category: 'Verification',
               prompt: 'An agent provides an accurate refund timeline but forgets to verify the caller. What is the audit outcome?',
               options: ['Pass with minor deduction', 'Auto-Fail due to verification breach', 'Bonus points for speed', 'No impact'],
               correctOptionIndex: 1,
-              points: 25,
+              points: 50,
             },
             {
               orderIndex: 2,
+              questionType: 'MCQ',
+              category: 'Security',
               prompt: 'Which data element must NEVER be spoken aloud or stored in call notes?',
               options: ['Ticket ID', 'Full 16-digit card number & CVV', 'First name', 'Call timestamp'],
               correctOptionIndex: 1,
-              points: 25,
-            },
-            {
-              orderIndex: 3,
-              prompt: 'What is the weight of Policy Accuracy in the 5-pillar Call Audit rubric?',
-              options: ['10%', '15%', '25%', '50%'],
-              correctOptionIndex: 2,
-              points: 25,
-            },
-            {
-              orderIndex: 4,
-              prompt: 'If a trainee fails the Final Certification Exam, what is the next workflow step?',
-              options: ['Immediate production floor access', 'Trainer assigns Retraining', 'Delete account', 'Skip QA review'],
-              correctOptionIndex: 1,
-              points: 25,
+              points: 50,
             },
           ],
         },
@@ -386,82 +351,21 @@ async function main() {
           create: [
             {
               orderIndex: 1,
+              questionType: 'MCQ',
+              category: 'Methodology',
               prompt: 'What does the "I" in the SPIN sales framework stand for?',
               options: ['Incentive', 'Implication', 'Integration', 'Invoice'],
               correctOptionIndex: 1,
-              explanation: 'Implication questions help prospects quantify the cost of their current problem.',
-              points: 25,
+              points: 50,
             },
             {
               orderIndex: 2,
-              prompt: 'In the LAER objection framework, what is the first step?',
-              options: ['Listen', 'Launch discount', 'Argue value', 'Escalate'],
-              correctOptionIndex: 0,
-              points: 25,
-            },
-            {
-              orderIndex: 3,
+              questionType: 'MCQ',
+              category: 'Objection Handling',
               prompt: 'When should pricing be introduced in a consultative SalesPoint pitch?',
               options: ['First 10 seconds', 'After establishing value and ROI', 'Never', 'Only via email'],
               correctOptionIndex: 1,
-              points: 25,
-            },
-            {
-              orderIndex: 4,
-              prompt: 'What is the best response to "Switching systems will disrupt our weekend sales"?',
-              options: [
-                'Tell them weekend sales do not matter',
-                'Explain guided off-peak SKU migration with zero downtime',
-                'End the call immediately',
-                'Offer a free laptop',
-              ],
-              correctOptionIndex: 1,
-              points: 25,
-            },
-          ],
-        },
-      },
-    });
-
-    await prisma.assessment.create({
-      data: {
-        title: 'SalesPoint Final Certification Exam',
-        description: 'Timed final certification exam for SalesPoint pre-onboarding approval.',
-        type: 'FINAL',
-        departmentId: salesPointDept.id,
-        durationMinutes: 20,
-        passingScore: 75,
-        maxAttempts: 3,
-        createdById: salesTrainer.id,
-        questions: {
-          create: [
-            {
-              orderIndex: 1,
-              prompt: 'Which question type uncovers the financial impact of manual inventory tracking?',
-              options: ['Situation', 'Implication', 'Greeting', 'Closing'],
-              correctOptionIndex: 1,
-              points: 25,
-            },
-            {
-              orderIndex: 2,
-              prompt: 'After acknowledging a price objection, what should a SalesPoint rep do next?',
-              options: ['Explore the root concern and tie back to ROI', 'Cut price by 50% immediately', 'Hang up', 'Blame finance'],
-              correctOptionIndex: 0,
-              points: 25,
-            },
-            {
-              orderIndex: 3,
-              prompt: 'What should every SalesPoint discovery call end with?',
-              options: ['No follow-up', 'A concrete next step / scheduled demo CTA', 'An unverified quote', 'A compliance warning'],
-              correctOptionIndex: 1,
-              points: 25,
-            },
-            {
-              orderIndex: 4,
-              prompt: 'Who grants final onboarding approval after passing certification?',
-              options: ['Trainee self-approves', 'HR / Super Admin', 'External customer', 'Automated bot only'],
-              correctOptionIndex: 1,
-              points: 25,
+              points: 50,
             },
           ],
         },
@@ -469,13 +373,12 @@ async function main() {
     });
   }
 
-  // 7. Notifications
-  const existingNotifs = await prisma.notification.count();
-  if (existingNotifs === 0) {
+  // 8. Notifications
+  if ((await prisma.notification.count()) === 0) {
     await prisma.notification.createMany({
       data: [
         {
-          userId: auditTrainee.id,
+          userId: aeEmployee.id,
           title: 'Welcome to Call Audit Pre-Onboarding',
           message: 'Complete your training modules, practice call audits, and pass the Final Certification Exam.',
           type: 'INFO',

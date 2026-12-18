@@ -80,11 +80,30 @@ export function DashboardPage() {
   }
 
   const s = data.summary;
+  const downloadReport = async () => {
+    const csv = await api.get('/analytics/performance/csv');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'performance-report.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900">Pre-Onboarding Overview</h1>
-        <p className="text-xs text-slate-500">Live trainee readiness, department performance, and certification metrics.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900">Pre-Onboarding Overview</h1>
+          <p className="text-xs text-slate-500">Live trainee readiness, department performance, and certification metrics.</p>
+        </div>
+        <button
+          onClick={downloadReport}
+          className="px-3 py-1.5 text-xs font-medium border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 rounded-md"
+        >
+          Export Performance CSV
+        </button>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

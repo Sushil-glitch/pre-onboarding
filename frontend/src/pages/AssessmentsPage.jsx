@@ -1,12 +1,14 @@
 import { useEffect, useState, useRef } from 'react';
-import { Clock, Play, CheckCircle2, XCircle, Plus } from 'lucide-react';
+import { Clock, Play, CheckCircle2, XCircle, Plus, Flag } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
 import { Badge } from '../components/Badge';
 
 export function AssessmentsPage({ type = 'PRACTICE' }) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const isStaff = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
   const [assessments, setAssessments] = useState([]);
@@ -14,15 +16,15 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Active timed runner state
   const [activeAttempt, setActiveAttempt] = useState(null);
   const [activeAssessment, setActiveAssessment] = useState(null);
   const [answers, setAnswers] = useState({});
+  const [flagged, setFlagged] = useState([]);
+  const [currentIdx, setCurrentIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [gradedResult, setGradedResult] = useState(null);
   const timerRef = useRef(null);
 
-  // Create form for staff
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({
     title: '',
@@ -43,10 +45,7 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
     setLoading(true);
     setError('');
     try {
-      const [aRes, dRes] = await Promise.all([
-        api.get(`/assessments?type=${type}`),
-        api.get('/departments'),
-      ]);
+      const [aRes, dRes] = await Promise.all([api.get(`/assessments?type=${type}`), api.get('/departments')]);
       setAssessments(aRes.data);
       setDepartments(dRes.data);
     } catch (err) {
@@ -78,6 +77,18 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
     return () => clearInterval(timerRef.current);
   }, [activeAttempt]);
 
+  const autosaveProgress = async (nextAnswers, nextFlagged) => {
+    if (!activeAttempt) return;
+    try {
+      await api.patch(`/assessments/attempts/${activeAttempt.id}/autosave`, {
+        answers: nextAnswers,
+        flaggedQuestions: nextFlagged,
+      });
+    } catch {
+      // silent autosave
+    }
+  };
+
   const handleStart = async (assessmentId) => {
     setError('');
     setGradedResult(null);
@@ -86,6 +97,8 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
       setActiveAttempt(res.data.attempt);
       setActiveAssessment(res.data.assessment);
       setAnswers(res.data.attempt.answers || {});
+      setFlagged(res.data.attempt.flaggedQuestions || []);
+      setCurrentIdx(0);
     } catch (err) {
       setError(err.message);
     }
@@ -95,10 +108,14 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
     if (!activeAttempt) return;
     clearInterval(timerRef.current);
     try {
-      const res = await api.post(`/assessments/attempts/${activeAttempt.id}/submit`, { answers });
+      const res = await api.post(`/assessments/attempts/${activeAttempt.id}/submit`, {
+        answers,
+        flaggedQuestions: flagged,
+      });
       setGradedResult(res.data);
       setActiveAttempt(null);
       setActiveAssessment(null);
+      toast('Assessment submitted & graded');
       load();
     } catch (err) {
       setError(err.message);
@@ -117,6 +134,7 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
       maxAttempts: Number(createForm.maxAttempts),
       questions: [
         {
+          questionType: 'MCQ',
           prompt: createForm.qPrompt,
           options: [createForm.qOpt0, createForm.qOpt1, createForm.qOpt2, createForm.qOpt3],
           correctOptionIndex: Number(createForm.qCorrect),
@@ -124,19 +142,39 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
         },
       ],
     });
+    toast('Assessment created');
     setShowCreate(false);
     load();
   };
 
   if (loading) return <Loader label={`Loading ${type.toLowerCase()} assessments...`} />;
 
-  // Active Timed Assessment Runner
   if (activeAttempt && activeAssessment) {
     const mins = Math.floor(secondsLeft / 60);
     const secs = String(secondsLeft % 60).padStart(2, '0');
+    const questions = activeAssessment.questions || [];
+    const q = questions[currentIdx];
+
+    const toggleFlag = (qId) => {
+      const next = flagged.includes(qId) ? flagged.filter((id) => id !== qId) : [...flagged, qId];
+      setFlagged(next);
+      autosaveProgress(answers, next);
+    };
+
+    const setAnswer = (qId, val) => {
+      const next = { ...answers, [qId]: val };
+      setAnswers(next);
+      autosaveProgress(next, flagged);
+    };
+
+    const toggleMulti = (qId, optIdx) => {
+      const cur = Array.isArray(answers[qId]) ? answers[qId] : [];
+      const nextVal = cur.includes(optIdx) ? cur.filter((x) => x !== optIdx) : [...cur, optIdx];
+      setAnswer(qId, nextVal);
+    };
 
     return (
-      <div className="space-y-4 max-w-3xl mx-auto">
+      <div className="space-y-4 max-w-4xl mx-auto">
         <div className="bg-white border border-slate-200 rounded-lg p-4 flex items-center justify-between sticky top-16 z-20">
           <div>
             <Badge value={activeAssessment.type} />
@@ -150,44 +188,121 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
           </div>
         </div>
 
-        <div className="space-y-3">
-          {activeAssessment.questions.map((q, idx) => (
-            <div key={q.id} className="bg-white border border-slate-200 rounded-lg p-4 space-y-2.5">
-              <p className="text-sm font-medium text-slate-900">
-                {idx + 1}. {q.prompt} <span className="text-xs text-slate-400">({q.points} pts)</span>
-              </p>
-              <div className="space-y-1.5">
-                {q.options.map((opt, optIdx) => (
-                  <label
-                    key={optIdx}
-                    className={`flex items-center gap-2.5 p-2.5 rounded-md border text-xs cursor-pointer transition-colors ${
-                      answers[q.id] === optIdx
-                        ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          {/* Question Navigator */}
+          <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2 h-fit">
+            <p className="text-xs font-semibold text-slate-700">Questions</p>
+            <div className="grid grid-cols-5 md:grid-cols-3 gap-1.5">
+              {questions.map((item, i) => {
+                const answered = answers[item.id] !== undefined && (!Array.isArray(answers[item.id]) || answers[item.id].length > 0);
+                const isFlagged = flagged.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setCurrentIdx(i)}
+                    className={`py-1.5 text-xs font-medium rounded border relative ${
+                      currentIdx === i
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : answered
+                        ? 'bg-teal-50 border-teal-300 text-teal-800'
+                        : 'bg-white border-slate-200 text-slate-700'
                     }`}
                   >
-                    <input
-                      type="radio"
-                      name={`q-${q.id}`}
-                      checked={answers[q.id] === optIdx}
-                      onChange={() => setAnswers({ ...answers, [q.id]: optIdx })}
-                      className="accent-indigo-600"
-                    />
-                    <span>{opt}</span>
-                  </label>
-                ))}
+                    {i + 1}
+                    {isFlagged && <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-400 pt-1">Autosaved automatically</p>
+          </div>
+
+          {/* Active Question */}
+          {q && (
+            <div className="md:col-span-3 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-[11px] text-slate-500 uppercase">{q.questionType} · {q.points} pts</span>
+                  <p className="text-sm font-medium text-slate-900 mt-1">{currentIdx + 1}. {q.prompt}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => toggleFlag(q.id)}
+                  className={`inline-flex items-center gap-1 px-2 py-1 text-xs rounded border ${
+                    flagged.includes(q.id) ? 'bg-amber-50 border-amber-300 text-amber-800' : 'border-slate-200 text-slate-600'
+                  }`}
+                >
+                  <Flag className="h-3 w-3" />
+                  {flagged.includes(q.id) ? 'Flagged' : 'Flag'}
+                </button>
+              </div>
+
+              {q.questionType === 'DESCRIPTIVE' ? (
+                <textarea
+                  rows={4}
+                  value={answers[q.id] || ''}
+                  onChange={(e) => setAnswer(q.id, e.target.value)}
+                  placeholder="Enter your detailed response..."
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-md"
+                />
+              ) : (
+                <div className="space-y-1.5">
+                  {(q.options || []).map((opt, optIdx) => {
+                    const isMulti = q.questionType === 'MULTI_SELECT';
+                    const checked = isMulti
+                      ? Array.isArray(answers[q.id]) && answers[q.id].includes(optIdx)
+                      : answers[q.id] === optIdx;
+                    return (
+                      <label
+                        key={optIdx}
+                        className={`flex items-center gap-2.5 p-2.5 rounded-md border text-xs cursor-pointer ${
+                          checked ? 'bg-teal-50 border-teal-300 text-teal-900' : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                        }`}
+                      >
+                        <input
+                          type={isMulti ? 'checkbox' : 'radio'}
+                          name={`q-${q.id}`}
+                          checked={checked}
+                          onChange={() => (isMulti ? toggleMulti(q.id, optIdx) : setAnswer(q.id, optIdx))}
+                          className="accent-teal-600"
+                        />
+                        <span>{opt}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={currentIdx === 0}
+                    onClick={() => setCurrentIdx((i) => i - 1)}
+                    className="px-3 py-1.5 text-xs border border-slate-200 rounded disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentIdx >= questions.length - 1}
+                    onClick={() => setCurrentIdx((i) => i + 1)}
+                    className="px-3 py-1.5 text-xs border border-slate-200 rounded disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSubmitAttempt}
+                  className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
+                >
+                  Submit Assessment
+                </button>
               </div>
             </div>
-          ))}
-        </div>
-
-        <div className="flex justify-end">
-          <button
-            onClick={handleSubmitAttempt}
-            className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-md"
-          >
-            Submit Assessment
-          </button>
+          )}
         </div>
       </div>
     );
@@ -203,13 +318,13 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
           <p className="text-xs text-slate-500">
             {type === 'FINAL'
               ? 'Timed certification exams required for final onboarding approval.'
-              : 'Unlimited/multi-attempt practice drills. Answer keys remain hidden until submission.'}
+              : 'Practice drills with autosave and instant feedback after submission.'}
           </p>
         </div>
         {isStaff && (
           <button
             onClick={() => setShowCreate((s) => !s)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-md"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
           >
             <Plus className="h-3.5 w-3.5" />
             Create {type === 'FINAL' ? 'Final' : 'Practice'} Assessment
@@ -217,20 +332,13 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
         )}
       </div>
 
-      {error && (
-        <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700">{error}</div>
-      )}
+      {error && <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700">{error}</div>}
 
-      {/* Post-submission Graded Result */}
       {gradedResult && (
         <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-200 pb-3">
             <div className="flex items-center gap-2">
-              {gradedResult.passed ? (
-                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
-              ) : (
-                <XCircle className="h-5 w-5 text-rose-600" />
-              )}
+              {gradedResult.passed ? <CheckCircle2 className="h-5 w-5 text-emerald-600" /> : <XCircle className="h-5 w-5 text-rose-600" />}
               <div>
                 <h2 className="text-sm font-semibold text-slate-900">
                   {gradedResult.assessment.title} — {gradedResult.passed ? 'Passed' : 'Below Passing Threshold'}
@@ -243,15 +351,13 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
             <button onClick={() => setGradedResult(null)} className="text-xs text-slate-500 hover:text-slate-900">Dismiss</button>
           </div>
           <div className="space-y-2">
-            {gradedResult.assessment.questions.map((q, i) => {
+            {(gradedResult.assessment.questions || []).map((q, i) => {
               const userAns = gradedResult.answers?.[q.id];
-              const isCorrect = userAns === q.correctOptionIndex;
               return (
-                <div key={q.id} className={`p-3 rounded border text-xs ${isCorrect ? 'bg-emerald-50/50 border-emerald-200' : 'bg-rose-50/50 border-rose-200'}`}>
+                <div key={q.id} className="p-3 rounded border border-slate-200 bg-slate-50/50 text-xs">
                   <p className="font-medium text-slate-900">{i + 1}. {q.prompt}</p>
                   <p className="mt-1 text-slate-700">
-                    Your answer: <strong>{userAns !== undefined ? q.options[userAns] : 'Unanswered'}</strong> · Correct:{' '}
-                    <strong>{q.options[q.correctOptionIndex]}</strong>
+                    Your answer: <strong>{Array.isArray(userAns) ? userAns.map((idx) => q.options[idx]).join(', ') : userAns !== undefined ? q.options[userAns] || userAns : 'Unanswered'}</strong>
                   </p>
                   {q.explanation && <p className="mt-1 text-slate-500">{q.explanation}</p>}
                 </div>
@@ -270,14 +376,13 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
             <div className="flex gap-2">
-              <input type="number" min={1} required title="Minutes" value={createForm.durationMinutes} onChange={(e) => setCreateForm({ ...createForm, durationMinutes: e.target.value })} className="w-1/2 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Mins" />
-              <input type="number" min={1} max={100} required title="Passing %" value={createForm.passingScore} onChange={(e) => setCreateForm({ ...createForm, passingScore: e.target.value })} className="w-1/2 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Pass %" />
+              <input type="number" min={1} required value={createForm.durationMinutes} onChange={(e) => setCreateForm({ ...createForm, durationMinutes: e.target.value })} className="w-1/2 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Mins" />
+              <input type="number" min={1} max={100} required value={createForm.passingScore} onChange={(e) => setCreateForm({ ...createForm, passingScore: e.target.value })} className="w-1/2 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Pass %" />
             </div>
           </div>
           <input required placeholder="Description" value={createForm.description} onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
           <div className="border-t border-slate-200 pt-3 space-y-2">
-            <p className="text-xs font-semibold text-slate-700">Initial Question</p>
-            <input required placeholder="Question prompt" value={createForm.qPrompt} onChange={(e) => setCreateForm({ ...createForm, qPrompt: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <input required placeholder="Initial Question Prompt" value={createForm.qPrompt} onChange={(e) => setCreateForm({ ...createForm, qPrompt: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <div className="grid grid-cols-2 gap-2">
               <input required placeholder="Option A" value={createForm.qOpt0} onChange={(e) => setCreateForm({ ...createForm, qOpt0: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
               <input required placeholder="Option B" value={createForm.qOpt1} onChange={(e) => setCreateForm({ ...createForm, qOpt1: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
@@ -293,7 +398,7 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
-            <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Save Assessment</button>
+            <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Save Assessment</button>
           </div>
         </form>
       )}
@@ -334,7 +439,7 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
                 </div>
                 <button
                   onClick={() => handleStart(a.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-md"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
                 >
                   <Play className="h-3 w-3" />
                   Start {type === 'FINAL' ? 'Exam' : 'Practice'}
