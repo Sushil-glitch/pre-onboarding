@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react';
+import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { Loader } from '../components/Loader';
+import { Badge } from '../components/Badge';
+
+export function AttemptsPage() {
+  const { user } = useAuth();
+  const isStaff = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
+  const [attempts, setAttempts] = useState([]);
+  const [typeFilter, setTypeFilter] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setLoading(true);
+    const q = typeFilter ? `?type=${typeFilter}` : '';
+    api
+      .get(`/assessments/attempts/history${q}`)
+      .then((res) => setAttempts(res.data))
+      .finally(() => setLoading(false));
+  }, [typeFilter]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900">Attempt History</h1>
+          <p className="text-xs text-slate-500">Complete audit log of practice and final assessment attempts.</p>
+        </div>
+        <select
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value)}
+          className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+        >
+          <option value="">All Types</option>
+          <option value="PRACTICE">Practice Only</option>
+          <option value="FINAL">Final Only</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <Loader label="Loading attempt history..." />
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <tr>
+                {isStaff && <th className="px-4 py-2.5 font-medium">Trainee</th>}
+                <th className="px-4 py-2.5 font-medium">Assessment</th>
+                <th className="px-4 py-2.5 font-medium">Type</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
+                <th className="px-4 py-2.5 font-medium">Score</th>
+                <th className="px-4 py-2.5 font-medium">Outcome</th>
+                <th className="px-4 py-2.5 font-medium">Submitted</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {attempts.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-8 text-center text-slate-500">No attempts recorded yet.</td>
+                </tr>
+              ) : (
+                attempts.map((a) => (
+                  <tr key={a.id} className="hover:bg-slate-50">
+                    {isStaff && (
+                      <td className="px-4 py-2.5 font-medium text-slate-900">
+                        {a.trainee?.fullName} <span className="text-slate-400">({a.trainee?.employeeCode})</span>
+                      </td>
+                    )}
+                    <td className="px-4 py-2.5 font-medium text-slate-800">{a.assessment?.title}</td>
+                    <td className="px-4 py-2.5"><Badge value={a.assessment?.type} /></td>
+                    <td className="px-4 py-2.5"><Badge value={a.status} /></td>
+                    <td className="px-4 py-2.5 font-semibold">{a.score !== null ? `${a.score}%` : '—'}</td>
+                    <td className="px-4 py-2.5">
+                      {a.passed === null ? '—' : <Badge value={a.passed ? 'PASSED' : 'FAILED'} />}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-500">
+                      {a.submittedAt ? new Date(a.submittedAt).toLocaleString() : 'In progress'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

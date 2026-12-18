@@ -1,0 +1,341 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  HR
+  TRAINER_MANAGER
+  TRAINEE
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  ONBOARDING
+  RETRAINING
+  APPROVED
+  REJECTED
+}
+
+enum OnboardingDecision {
+  PENDING
+  APPROVED
+  REJECTED
+  HOLD
+}
+
+enum AssessmentType {
+  PRACTICE
+  FINAL
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  TIMED_OUT
+}
+
+enum RetrainingStatus {
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum NotificationType {
+  INFO
+  ASSESSMENT
+  FEEDBACK
+  RETRAINING
+  ONBOARDING
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  code        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users              User[]
+  trainingModules    TrainingModule[]
+  callAuditScenarios CallAuditScenario[]
+  mockSalesScenarios MockSalesScenario[]
+  assessments        Assessment[]
+}
+
+model User {
+  id               String             @id @default(cuid())
+  employeeCode     String             @unique
+  fullName         String
+  email            String             @unique
+  passwordHash     String
+  role             Role               @default(TRAINEE)
+  status           EmployeeStatus     @default(ONBOARDING)
+  phone            String?
+  joiningDate      DateTime           @default(now())
+  departmentId     String?
+  department       Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  trainerId        String?
+  trainer          User?              @relation("TrainerTrainees", fields: [trainerId], references: [id], onDelete: SetNull)
+  trainees         User[]             @relation("TrainerTrainees")
+  onboardingStatus OnboardingDecision @default(PENDING)
+  onboardingNotes  String?
+  approvedById     String?
+  approvedBy       User?              @relation("OnboardingApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedUsers    User[]             @relation("OnboardingApprover")
+  approvedAt       DateTime?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  createdModules       TrainingModule[]       @relation("ModuleCreator")
+  moduleProgress       ModuleProgress[]
+  createdCallAudits    CallAuditScenario[]    @relation("CallAuditCreator")
+  callAuditSubmissions CallAuditSubmission[]  @relation("CallAuditTrainee")
+  reviewedCallAudits   CallAuditSubmission[]  @relation("CallAuditReviewer")
+  createdMockSales     MockSalesScenario[]    @relation("MockSalesCreator")
+  mockSalesSubmissions MockSalesSubmission[]  @relation("MockSalesTrainee")
+  reviewedMockSales    MockSalesSubmission[]  @relation("MockSalesReviewer")
+  createdAssessments   Assessment[]           @relation("AssessmentCreator")
+  assessmentAttempts   AssessmentAttempt[]
+  receivedFeedback     TrainerFeedback[]      @relation("FeedbackTrainee")
+  givenFeedback        TrainerFeedback[]      @relation("FeedbackTrainer")
+  retrainingAssigned   RetrainingAssignment[] @relation("RetrainingTrainee")
+  retrainingCreated    RetrainingAssignment[] @relation("RetrainingAssigner")
+  notifications        Notification[]
+
+  @@index([role])
+  @@index([departmentId])
+  @@index([onboardingStatus])
+}
+
+model TrainingModule {
+  id              String      @id @default(cuid())
+  title           String
+  description     String
+  content         String
+  videoUrl        String?
+  durationMinutes Int         @default(30)
+  orderIndex      Int         @default(1)
+  isRequired      Boolean     @default(true)
+  departmentId    String?
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdById     String
+  createdBy       User        @relation("ModuleCreator", fields: [createdById], references: [id])
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  progress              ModuleProgress[]
+  retrainingAssignments RetrainingAssignment[]
+
+  @@index([departmentId])
+}
+
+model ModuleProgress {
+  id              String         @id @default(cuid())
+  userId          String
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  moduleId        String
+  module          TrainingModule @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  completed       Boolean        @default(false)
+  progressPercent Int            @default(0)
+  completedAt     DateTime?
+  updatedAt       DateTime       @updatedAt
+
+  @@unique([userId, moduleId])
+}
+
+model CallAuditScenario {
+  id              String     @id @default(cuid())
+  title           String
+  description     String
+  callType        String
+  audioUrl        String?
+  durationSeconds Int        @default(180)
+  transcript      Json
+  checklistItems  Json
+  departmentId    String
+  department      Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  createdById     String
+  createdBy       User       @relation("CallAuditCreator", fields: [createdById], references: [id])
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  submissions CallAuditSubmission[]
+}
+
+model CallAuditSubmission {
+  id                 String            @id @default(cuid())
+  scenarioId         String
+  scenario           CallAuditScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  traineeId          String
+  trainee            User              @relation("CallAuditTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  checklistResponses Json
+  notes              String?
+  autoScore          Float
+  trainerScore       Float?
+  trainerFeedback    String?
+  reviewedById       String?
+  reviewedBy         User?             @relation("CallAuditReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt         DateTime?
+  createdAt          DateTime          @default(now())
+
+  @@index([traineeId])
+  @@index([scenarioId])
+}
+
+model MockSalesScenario {
+  id                 String     @id @default(cuid())
+  title              String
+  description        String
+  customerPersona    String
+  objections         Json
+  evaluationCriteria Json
+  idealPitch         String
+  departmentId       String
+  department         Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  createdById        String
+  createdBy          User       @relation("MockSalesCreator", fields: [createdById], references: [id])
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  submissions MockSalesSubmission[]
+}
+
+model MockSalesSubmission {
+  id                 String            @id @default(cuid())
+  scenarioId         String
+  scenario           MockSalesScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  traineeId          String
+  trainee            User              @relation("MockSalesTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  pitchResponse      String
+  objectionResponses Json
+  trainerScore       Float?
+  trainerFeedback    String?
+  status             String            @default("SUBMITTED")
+  reviewedById       String?
+  reviewedBy         User?             @relation("MockSalesReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt         DateTime?
+  createdAt          DateTime          @default(now())
+
+  @@index([traineeId])
+  @@index([scenarioId])
+}
+
+model Assessment {
+  id              String         @id @default(cuid())
+  title           String
+  description     String
+  type            AssessmentType @default(PRACTICE)
+  departmentId    String?
+  department      Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  durationMinutes Int            @default(20)
+  passingScore    Float          @default(70)
+  maxAttempts     Int            @default(3)
+  isActive        Boolean        @default(true)
+  createdById     String
+  createdBy       User           @relation("AssessmentCreator", fields: [createdById], references: [id])
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  questions Question[]
+  attempts  AssessmentAttempt[]
+
+  @@index([type])
+  @@index([departmentId])
+}
+
+model Question {
+  id                 String     @id @default(cuid())
+  assessmentId       String
+  assessment         Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  prompt             String
+  options            Json
+  correctOptionIndex Int
+  explanation        String?
+  points             Int        @default(1)
+  orderIndex         Int        @default(1)
+
+  @@index([assessmentId])
+}
+
+model AssessmentAttempt {
+  id               String        @id @default(cuid())
+  assessmentId     String
+  assessment       Assessment    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  traineeId        String
+  trainee          User          @relation(fields: [traineeId], references: [id], onDelete: Cascade)
+  status           AttemptStatus @default(IN_PROGRESS)
+  startedAt        DateTime      @default(now())
+  expiresAt        DateTime
+  submittedAt      DateTime?
+  answers          Json?
+  score            Float?
+  earnedPoints     Int?
+  totalPoints      Int?
+  passed           Boolean?
+  timeSpentSeconds Int?
+  createdAt        DateTime      @default(now())
+
+  feedback TrainerFeedback[]
+
+  @@index([traineeId])
+  @@index([assessmentId])
+}
+
+model TrainerFeedback {
+  id             String             @id @default(cuid())
+  traineeId      String
+  trainee        User               @relation("FeedbackTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  trainerId      String
+  trainer        User               @relation("FeedbackTrainer", fields: [trainerId], references: [id], onDelete: Cascade)
+  attemptId      String?
+  attempt        AssessmentAttempt? @relation(fields: [attemptId], references: [id], onDelete: SetNull)
+  category       String             @default("GENERAL")
+  rating         Int                @default(4)
+  comment        String
+  actionRequired Boolean            @default(false)
+  createdAt      DateTime           @default(now())
+
+  @@index([traineeId])
+}
+
+model RetrainingAssignment {
+  id           String           @id @default(cuid())
+  traineeId    String
+  trainee      User             @relation("RetrainingTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  assignedById String
+  assignedBy   User             @relation("RetrainingAssigner", fields: [assignedById], references: [id], onDelete: Cascade)
+  moduleId     String?
+  module       TrainingModule?  @relation(fields: [moduleId], references: [id], onDelete: SetNull)
+  reason       String
+  targetScore  Float?
+  dueDate      DateTime?
+  status       RetrainingStatus @default(ASSIGNED)
+  completedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([traineeId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      NotificationType @default(INFO)
+  isRead    Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId, isRead])
+}

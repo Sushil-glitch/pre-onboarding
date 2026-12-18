@@ -1,0 +1,307 @@
+import { useEffect, useState } from 'react';
+import { Plus, Search, UserCheck, Building2 } from 'lucide-react';
+import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { Loader } from '../components/Loader';
+import { Badge } from '../components/Badge';
+
+export function EmployeesPage() {
+  const { user } = useAuth();
+  const canManage = ['SUPER_ADMIN', 'HR'].includes(user.role);
+
+  const [users, setUsers] = useState([]);
+  const [departments, setDepartments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [deptFilter, setDeptFilter] = useState('');
+  const [onboardingFilter, setOnboardingFilter] = useState('');
+
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    employeeCode: '',
+    fullName: '',
+    email: '',
+    password: 'Password@123',
+    role: 'TRAINEE',
+    departmentId: '',
+  });
+  const [formError, setFormError] = useState('');
+
+  const [allocModal, setAllocModal] = useState(null);
+  const [allocDeptId, setAllocDeptId] = useState('');
+  const [allocTrainerId, setAllocTrainerId] = useState('');
+
+  const [onboardModal, setOnboardModal] = useState(null);
+  const [onboardStatus, setOnboardStatus] = useState('APPROVED');
+  const [onboardNotes, setOnboardNotes] = useState('');
+
+  const load = async () => {
+    setLoading(true);
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (roleFilter) params.set('role', roleFilter);
+    if (deptFilter) params.set('departmentId', deptFilter);
+    if (onboardingFilter) params.set('onboardingStatus', onboardingFilter);
+
+    try {
+      const [uRes, dRes] = await Promise.all([
+        api.get(`/users?${params.toString()}`),
+        api.get('/departments'),
+      ]);
+      setUsers(uRes.data);
+      setDepartments(dRes.data);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [roleFilter, deptFilter, onboardingFilter]);
+
+  const trainers = users.filter((u) => u.role === 'TRAINER_MANAGER');
+
+  const handleCreate = async (e) => {
+    e.preventDefault();
+    setFormError('');
+    try {
+      await api.post('/users', {
+        ...createForm,
+        departmentId: createForm.departmentId || null,
+      });
+      setShowCreate(false);
+      setCreateForm({ employeeCode: '', fullName: '', email: '', password: 'Password@123', role: 'TRAINEE', departmentId: '' });
+      load();
+    } catch (err) {
+      setFormError(err.message);
+    }
+  };
+
+  const handleAllocate = async (e) => {
+    e.preventDefault();
+    await api.patch(`/users/${allocModal.id}/allocate-department`, {
+      departmentId: allocDeptId,
+      trainerId: allocTrainerId || null,
+    });
+    setAllocModal(null);
+    load();
+  };
+
+  const handleOnboarding = async (e) => {
+    e.preventDefault();
+    await api.patch(`/users/${onboardModal.id}/onboarding`, {
+      onboardingStatus: onboardStatus,
+      onboardingNotes: onboardNotes,
+    });
+    setOnboardModal(null);
+    load();
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900">Employees & Onboarding</h1>
+          <p className="text-xs text-slate-500">Manage employees, allocate departments, and grant final onboarding approval.</p>
+        </div>
+        {canManage && (
+          <button
+            onClick={() => setShowCreate((s) => !s)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-md"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Employee
+          </button>
+        )}
+      </div>
+
+      {/* Filters */}
+      <div className="bg-white border border-slate-200 rounded-lg p-3 flex flex-wrap gap-2 items-center">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && load()}
+            placeholder="Search name, email, or code (Enter)..."
+            className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-md"
+          />
+        </div>
+        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+          <option value="">All Roles</option>
+          <option value="TRAINEE">Trainee</option>
+          <option value="TRAINER_MANAGER">Trainer / Manager</option>
+          <option value="HR">HR</option>
+          <option value="SUPER_ADMIN">Super Admin</option>
+        </select>
+        <select value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+          <option value="">All Departments</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>{d.name}</option>
+          ))}
+        </select>
+        <select value={onboardingFilter} onChange={(e) => setOnboardingFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+          <option value="">All Onboarding</option>
+          <option value="PENDING">Pending</option>
+          <option value="APPROVED">Approved</option>
+          <option value="HOLD">Hold</option>
+          <option value="REJECTED">Rejected</option>
+        </select>
+        <button onClick={load} className="px-3 py-1.5 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium">
+          Apply
+        </button>
+      </div>
+
+      {showCreate && canManage && (
+        <form onSubmit={handleCreate} className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-slate-900">New Employee</h2>
+          {formError && <p className="text-xs text-rose-600">{formError}</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input required placeholder="Employee Code (e.g. EMP-010)" value={createForm.employeeCode} onChange={(e) => setCreateForm({ ...createForm, employeeCode: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <input required placeholder="Full Name" value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <input required type="email" placeholder="Work Email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <input required type="password" placeholder="Initial Password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
+              <option value="TRAINEE">Trainee</option>
+              <option value="TRAINER_MANAGER">Trainer / Manager</option>
+              <option value="HR">HR</option>
+              {user.role === 'SUPER_ADMIN' && <option value="SUPER_ADMIN">Super Admin</option>}
+            </select>
+            <select value={createForm.departmentId} onChange={(e) => setCreateForm({ ...createForm, departmentId: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
+              <option value="">Select Department</option>
+              {departments.map((d) => (
+                <option key={d.id} value={d.id}>{d.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+            <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Create Employee</button>
+          </div>
+        </form>
+      )}
+
+      {loading ? (
+        <Loader label="Loading employees..." />
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Employee</th>
+                <th className="px-4 py-2.5 font-medium">Role</th>
+                <th className="px-4 py-2.5 font-medium">Department</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
+                <th className="px-4 py-2.5 font-medium">Onboarding</th>
+                {canManage && <th className="px-4 py-2.5 font-medium text-right">Actions</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {users.map((u) => (
+                <tr key={u.id} className="hover:bg-slate-50">
+                  <td className="px-4 py-3">
+                    <p className="font-medium text-slate-900">{u.fullName}</p>
+                    <p className="text-slate-500">{u.employeeCode} · {u.email}</p>
+                  </td>
+                  <td className="px-4 py-3"><Badge value={u.role} /></td>
+                  <td className="px-4 py-3 text-slate-700">{u.department?.name || 'Unassigned'}</td>
+                  <td className="px-4 py-3"><Badge value={u.status} /></td>
+                  <td className="px-4 py-3"><Badge value={u.onboardingStatus} /></td>
+                  {canManage && (
+                    <td className="px-4 py-3 text-right space-x-2">
+                      <button
+                        onClick={() => {
+                          setAllocModal(u);
+                          setAllocDeptId(u.departmentId || (departments[0]?.id ?? ''));
+                          setAllocTrainerId(u.trainerId || '');
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
+                      >
+                        <Building2 className="h-3 w-3" />
+                        Allocate
+                      </button>
+                      {u.role === 'TRAINEE' && (
+                        <button
+                          onClick={() => {
+                            setOnboardModal(u);
+                            setOnboardStatus(u.onboardingStatus);
+                            setOnboardNotes(u.onboardingNotes || '');
+                          }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700"
+                        >
+                          <UserCheck className="h-3 w-3" />
+                          Approval
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Allocate Department Modal */}
+      {allocModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleAllocate} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900">Allocate Department — {allocModal.fullName}</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Department</label>
+                <select required value={allocDeptId} onChange={(e) => setAllocDeptId(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
+                  {departments.map((d) => (
+                    <option key={d.id} value={d.id}>{d.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Assigned Trainer</label>
+                <select value={allocTrainerId} onChange={(e) => setAllocTrainerId(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
+                  <option value="">None</option>
+                  {trainers.map((t) => (
+                    <option key={t.id} value={t.id}>{t.fullName}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAllocModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Save Allocation</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Onboarding Approval Modal */}
+      {onboardModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleOnboarding} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900">Final Onboarding Decision — {onboardModal.fullName}</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Decision</label>
+                <select value={onboardStatus} onChange={(e) => setOnboardStatus(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
+                  <option value="PENDING">Pending</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="HOLD">Hold</option>
+                  <option value="REJECTED">Rejected</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Approval Notes</label>
+                <textarea rows={3} value={onboardNotes} onChange={(e) => setOnboardNotes(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md" placeholder="Optional notes..." />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setOnboardModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-indigo-600 text-white rounded-md hover:bg-indigo-700">Confirm Decision</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
