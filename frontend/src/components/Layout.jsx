@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -20,12 +20,12 @@ import {
   X,
   CheckCheck,
 } from 'lucide-react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth, getDashboardPath } from '../context/AuthContext';
 import { api } from '../api/client';
 import { Badge } from './Badge';
 
 const NAV_ITEMS = [
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/employees', label: 'Employees & Onboarding', icon: Users, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'] },
   { to: '/departments', label: 'Departments', icon: Building2, roles: ['SUPER_ADMIN', 'HR'] },
   { to: '/modules', label: 'Training Modules', icon: BookOpen, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
@@ -37,34 +37,14 @@ const NAV_ITEMS = [
   { to: '/feedback-retraining', label: 'Feedback & Retraining', icon: MessageSquareWarning, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
 ];
 
-const QUICK_SWITCH_ROLES = [
-  { label: 'Super Admin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
-  { label: 'Manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
-  { label: 'Employee', email: 'employee.ae@gmail.com', password: 'employee@123' },
-];
-
 export function Layout() {
-  const { user, login, logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [switching, setSwitching] = useState(false);
-
-  const handleQuickSwitch = async (email) => {
-    const target = QUICK_SWITCH_ROLES.find((r) => r.email === email);
-    if (!target || target.email === user?.email) return;
-    setSwitching(true);
-    try {
-      await login(target.email, target.password);
-      navigate('/dashboard');
-      fetchNotifications();
-    } finally {
-      setSwitching(false);
-    }
-  };
 
   const fetchNotifications = async () => {
     try {
@@ -92,18 +72,20 @@ export function Layout() {
     if (link) navigate(link);
   };
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user?.role));
+  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user?.role)).map((item) =>
+    item.key === 'dashboard' ? { ...item, to: getDashboardPath(user?.role) } : item
+  );
 
   const SidebarContent = ({ isMobile = false }) => (
     <div className="flex flex-col h-full bg-white border-r border-slate-200">
       <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 shrink-0">
         {(!collapsed || isMobile) && (
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="h-7 w-7 rounded bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+          <Link to="/" className="flex items-center gap-2 min-w-0">
+            <div className="h-7 w-7 rounded bg-slate-900 text-white flex items-center justify-center text-xs font-bold shrink-0">
               OP
             </div>
             <span className="font-semibold text-sm text-slate-900 truncate">OnboardPro</span>
-          </div>
+          </Link>
         )}
         {!isMobile ? (
           <button
@@ -152,9 +134,9 @@ export function Layout() {
           </div>
         )}
         <button
-          onClick={() => {
-            logout();
-            navigate('/login');
+          onClick={async () => {
+            await logout();
+            navigate('/');
           }}
           className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm font-medium text-rose-600 hover:bg-rose-50 transition-colors"
         >
@@ -213,24 +195,6 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-2">
-            <select
-              aria-label="Quick Role Switch"
-              disabled={switching}
-              value={QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) ? user.email : ''}
-              onChange={(e) => handleQuickSwitch(e.target.value)}
-              className="text-xs border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-              title="Quickly switch demo role"
-            >
-              {!QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) && (
-                <option value="">Switch Role...</option>
-              )}
-              {QUICK_SWITCH_ROLES.map((r) => (
-                <option key={r.email} value={r.email}>
-                  {r.label}
-                </option>
-              ))}
-            </select>
-
             <div className="relative">
             <button
               onClick={() => {

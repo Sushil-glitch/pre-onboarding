@@ -3,6 +3,21 @@ import { api } from '../api/client';
 
 const AuthContext = createContext(null);
 
+export function getDashboardPath(role) {
+  switch (role) {
+    case 'SUPER_ADMIN':
+      return '/super-admin/dashboard';
+    case 'HR':
+      return '/hr/dashboard';
+    case 'TRAINER_MANAGER':
+      return '/trainer/dashboard';
+    case 'TRAINEE':
+      return '/trainee/dashboard';
+    default:
+      return '/';
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
