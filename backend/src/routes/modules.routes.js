@@ -1,10 +1,56 @@
 const express = require('express');
+const fs = require('fs');
+const zlib = require('zlib');
 const { z } = require('zod');
 const prisma = require('../config/prisma');
 const validate = require('../middleware/validate');
 const { authenticate, authorize } = require('../middleware/auth');
+const { upload } = require('../middleware/upload');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
+
+function extractTextFromPdfBuffer(buffer) {
+  const raw = buffer.toString('latin1');
+  const chunks = [];
+  // Extract uncompressed text operators (...) Tj / TJ
+  const tjMatches = raw.match(/\(([^()\\]{3,200})\)\s*Tj/g) || [];
+  for (const m of tjMatches) {
+    chunks.push(m.replace(/\)\s*Tj$/, '').slice(1));
+  }
+  // Try inflating FlateDecode streams for readable text
+  const streamRegex = /stream[\r\n]+([\s\S]*?)[\r\n]+endstream/g;
+  let match;
+  while ((match = streamRegex.exec(raw)) !== null) {
+    try {
+      const inflated = zlib.inflateSync(Buffer.from(match[1], 'latin1')).toString('utf8');
+      const inner = inflated.match(/\(([^()\\]{2,200})\)/g) || [];
+      for (const s of inner) {
+        const clean = s.slice(1, -1).replace(/[^\x20-\x7E\n]/g, ' ').trim();
+        if (clean.length > 2) chunks.push(clean);
+      }
+    } catch {
+      // ignore non-flate streams
+    }
+  }
+  const text = chunks.join(' ').replace(/\s+/g, ' ').trim();
+  return text || 'Imported PDF document content. Review and verify before publishing.';
+}
+
+async function fetchWebsiteText(url) {
+  const res = await fetch(url, { headers: { 'User-Agent': 'OnboardPro-Importer/1.0' } });
+  if (!res.ok) throw new AppError(`Failed to fetch website (${res.status})`, 400);
+  const html = await res.text();
+  const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+  const title = titleMatch ? titleMatch[1].trim() : new URL(url).hostname;
+  const cleaned = html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 6000);
+  return { title, content: cleaned || `Imported resource from ${url}` };
+}
 
 const router = express.Router();
 
@@ -143,12 +189,101 @@ router.patch(
   validate(moduleSchema.partial()),
   asyncHandler(async (req, res) => {
     const { materials, ...moduleData } = req.body;
+    const existing = await prisma.trainingModule.findUnique({
+      where: { id: req.params.id },
+      include: { assignments: true },
+    });
+    if (!existing) throw new AppError('Training module not found', 404);
+
     const mod = await prisma.trainingModule.update({
       where: { id: req.params.id },
       data: moduleData,
       include: { materials: true },
     });
+
+    if (existing.status === 'DRAFT' && moduleData.status === 'PUBLISHED') {
+      for (const a of existing.assignments) {
+        await createNotification({
+          userId: a.traineeId,
+          title: 'Training Module Approved & Published',
+          message: `Manager approved "${mod.title}". It is now ready in your Training Modules.`,
+          type: 'TRAINING',
+          link: '/modules',
+        });
+      }
+    }
+
     res.json({ success: true, data: mod });
+  })
+);
+
+// Bulk import from 1 PDF/Text/CSV file and/or Website URL -> creates DRAFT module + optional draft assignment
+router.post(
+  '/bulk-import',
+  authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
+  upload.single('file'),
+  asyncHandler(async (req, res) => {
+    const { websiteUrl, departmentId, traineeId, title: customTitle } = req.body;
+    if (!req.file && !websiteUrl) {
+      throw new AppError('Provide at least one PDF/text file or a website URL', 400);
+    }
+
+    const parts = [];
+    const materials = [];
+    let derivedTitle = customTitle?.trim() || '';
+
+    if (req.file) {
+      const buf = fs.readFileSync(req.file.path);
+      const isPdf = req.file.originalname.toLowerCase().endsWith('.pdf');
+      const extracted = isPdf ? extractTextFromPdfBuffer(buf) : buf.toString('utf8').slice(0, 6000);
+      if (!derivedTitle) derivedTitle = req.file.originalname.replace(/\.[^.]+$/, '');
+      parts.push(`[Document: ${req.file.originalname}]\n${extracted}`);
+      materials.push({
+        title: req.file.originalname,
+        type: isPdf ? 'PDF' : 'SOP',
+        url: `/uploads/${req.file.filename}`,
+        contentText: extracted.slice(0, 1000),
+        orderIndex: materials.length + 1,
+      });
+    }
+
+    if (websiteUrl) {
+      const web = await fetchWebsiteText(websiteUrl);
+      if (!derivedTitle) derivedTitle = web.title;
+      parts.push(`[Website: ${websiteUrl}]\n${web.content}`);
+      materials.push({
+        title: web.title,
+        type: 'EXTERNAL_LINK',
+        url: websiteUrl,
+        contentText: web.content.slice(0, 1000),
+        orderIndex: materials.length + 1,
+      });
+    }
+
+    const combinedContent = parts.join('\n\n');
+    const mod = await prisma.trainingModule.create({
+      data: {
+        title: derivedTitle || 'Imported Training Draft',
+        description: `Auto-drafted from ${[req.file ? 'PDF/File' : null, websiteUrl ? 'Website' : null].filter(Boolean).join(' & ')}. Pending manager verification.`,
+        content: combinedContent,
+        durationMinutes: 30,
+        status: 'DRAFT',
+        departmentId: departmentId || null,
+        createdById: req.user.id,
+        materials: { create: materials },
+      },
+      include: { materials: true, department: { select: { id: true, name: true, code: true } } },
+    });
+
+    if (traineeId) {
+      await prisma.trainingAssignment.upsert({
+        where: { moduleId_traineeId: { moduleId: mod.id, traineeId } },
+        create: { moduleId: mod.id, traineeId, isMandatory: true },
+        update: {},
+      });
+    }
+
+    res.status(201).json({ success: true, data: mod });
   })
 );
 

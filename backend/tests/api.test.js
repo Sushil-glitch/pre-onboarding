@@ -131,6 +131,26 @@ describe('OnboardPro v1 API Integration Tests', () => {
       .send({ progressPercent: 100, completed: true });
     assert.equal(progRes.status, 200);
     assert.equal(progRes.body.data.completed, true);
+
+    // Bulk import PDF/Text draft -> Manager verifies & approves -> Trainee receives notification
+    const bulkRes = await request(app)
+      .post('/api/v1/modules/bulk-import')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .field('title', 'Bulk Imported SOP Draft')
+      .field('departmentId', ids.departmentId)
+      .field('traineeId', ids.trainee)
+      .attach('file', Buffer.from('Sample SOP compliance policy content.'), 'sop-draft.txt');
+    assert.equal(bulkRes.status, 201);
+    assert.equal(bulkRes.body.data.status, 'DRAFT');
+
+    const approveRes = await request(app)
+      .patch(`/api/v1/modules/${bulkRes.body.data.id}`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ status: 'PUBLISHED' });
+    assert.equal(approveRes.status, 200);
+    assert.equal(approveRes.body.data.status, 'PUBLISHED');
+
+    await prisma.trainingModule.delete({ where: { id: bulkRes.body.data.id } }).catch(() => {});
   });
 
   it('Assessment separation, hidden answer keys, autosave, and auto-scoring work', async () => {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Plus, BookOpen, UserPlus } from 'lucide-react';
+import { CheckCircle2, Clock, Plus, BookOpen, UserPlus, Upload, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
+import { Badge } from '../components/Badge';
 
 export function ModulesPage() {
   const { user } = useAuth();
@@ -19,6 +20,9 @@ export function ModulesPage() {
   const [form, setForm] = useState({ title: '', description: '', content: '', durationMinutes: 30, departmentId: '' });
   const [assignModal, setAssignModal] = useState(null);
   const [assignForm, setAssignForm] = useState({ traineeId: '', dueDate: '', isMandatory: true });
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkForm, setBulkForm] = useState({ title: '', websiteUrl: '', departmentId: '', traineeId: '', file: null });
+  const [importing, setImporting] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -71,6 +75,39 @@ export function ModulesPage() {
     setAssignForm({ traineeId: '', dueDate: '', isMandatory: true });
   };
 
+  const handleBulkImport = async (e) => {
+    e.preventDefault();
+    setImporting(true);
+    try {
+      const fd = new FormData();
+      if (bulkForm.file) fd.append('file', bulkForm.file);
+      if (bulkForm.websiteUrl) fd.append('websiteUrl', bulkForm.websiteUrl);
+      if (bulkForm.title) fd.append('title', bulkForm.title);
+      if (bulkForm.departmentId) fd.append('departmentId', bulkForm.departmentId);
+      if (bulkForm.traineeId) fd.append('traineeId', bulkForm.traineeId);
+
+      const res = await api.post('/modules/bulk-import', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      toast('Draft module imported! Review & approve to publish.');
+      setShowBulkModal(false);
+      setBulkForm({ title: '', websiteUrl: '', departmentId: '', traineeId: '', file: null });
+      setSelected(res.data);
+      load();
+    } catch (err) {
+      toast(err.message || 'Bulk import failed', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleApproveDraft = async (mod) => {
+    const res = await api.patch(`/modules/${mod.id}`, { status: 'PUBLISHED' });
+    toast('Module verified, approved, and published!');
+    setSelected({ ...mod, status: res.data.status });
+    load();
+  };
+
   if (loading) return <Loader label="Loading training modules..." />;
 
   return (
@@ -81,13 +118,22 @@ export function ModulesPage() {
           <p className="text-xs text-slate-500">Department-specific and compliance pre-onboarding coursework.</p>
         </div>
         {canEdit && (
-          <button
-            onClick={() => setShowCreate((s) => !s)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-md"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            New Module
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowBulkModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-md"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Bulk Import (PDF / Web)
+            </button>
+            <button
+              onClick={() => setShowCreate((s) => !s)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-md"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              New Module
+            </button>
+          </div>
         )}
       </div>
 
@@ -128,6 +174,11 @@ export function ModulesPage() {
                 <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> {m.durationMinutes}m</span>
                 <span>·</span>
                 <span>{m.department?.name || 'Shared'}</span>
+                {m.status === 'DRAFT' && (
+                  <span className="ml-auto px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-medium text-[10px]">
+                    DRAFT
+                  </span>
+                )}
               </div>
             </button>
           ))}
@@ -144,6 +195,15 @@ export function ModulesPage() {
                   <h2 className="text-base font-semibold text-slate-900 mt-0.5">{selected.title}</h2>
                   <p className="text-xs text-slate-500 mt-1">{selected.description}</p>
                 </div>
+                {canEdit && selected.status === 'DRAFT' && (
+                  <button
+                    onClick={() => handleApproveDraft(selected)}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Verify & Approve
+                  </button>
+                )}
                 {canEdit && (
                   <button
                     onClick={() => {
@@ -183,6 +243,55 @@ export function ModulesPage() {
           )}
         </div>
       </div>
+      {showBulkModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleBulkImport} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-lg space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">Bulk Import (PDF & Website)</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Auto-draft a training module and optional assignment from 1 PDF/text file and/or website URL.
+              </p>
+            </div>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Draft Title (Optional)</label>
+                <input placeholder="Auto-detected from PDF/website if blank" value={bulkForm.title} onChange={(e) => setBulkForm({ ...bulkForm, title: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">PDF / SOP Document</label>
+                <input type="file" accept=".pdf,.txt,.csv" onChange={(e) => setBulkForm({ ...bulkForm, file: e.target.files?.[0] || null })} className="w-full text-xs text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-slate-300 file:text-xs file:bg-slate-50" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Website URL</label>
+                <input type="url" placeholder="https://example.com/handbook" value={bulkForm.websiteUrl} onChange={(e) => setBulkForm({ ...bulkForm, websiteUrl: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Department</label>
+                  <select value={bulkForm.departmentId} onChange={(e) => setBulkForm({ ...bulkForm, departmentId: e.target.value })} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+                    <option value="">All Departments</option>
+                    {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Auto-Assign Trainee</label>
+                  <select value={bulkForm.traineeId} onChange={(e) => setBulkForm({ ...bulkForm, traineeId: e.target.value })} className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md">
+                    <option value="">None (Draft Only)</option>
+                    {trainees.map((t) => <option key={t.id} value={t.id}>{t.fullName}</option>)}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowBulkModal(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+              <button type="submit" disabled={importing} className="px-3 py-1.5 text-xs bg-slate-900 hover:bg-slate-800 text-white rounded-md disabled:opacity-50">
+                {importing ? 'Importing...' : 'Generate Draft Task'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {assignModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <form onSubmit={handleAssign} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4">
