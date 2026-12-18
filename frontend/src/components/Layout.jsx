@@ -38,9 +38,10 @@ const NAV_ITEMS = [
 ];
 
 const QUICK_SWITCH_ROLES = [
-  { label: 'Super Admin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
-  { label: 'Manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
-  { label: 'Employee', email: 'employee.ae@gmail.com', password: 'employee@123' },
+  { label: 'Super Admin', role: 'SUPER_ADMIN', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
+  { label: 'HR', role: 'HR', email: 'hr.ae@gmail.com', password: 'hr@123' },
+  { label: 'Manager', role: 'TRAINER_MANAGER', email: 'manager.ae@gmail.com', password: 'manager@123' },
+  { label: 'Employee', role: 'TRAINEE', email: 'employee.ae@gmail.com', password: 'employee@123' },
 ];
 
 export function Layout() {
@@ -215,21 +216,36 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-1 bg-slate-100 p-0.5 rounded-md border border-slate-200">
+              {QUICK_SWITCH_ROLES.map((r) => {
+                const isActive = user?.role === r.role;
+                return (
+                  <button
+                    key={r.email}
+                    type="button"
+                    disabled={switching || isActive}
+                    onClick={() => handleQuickSwitch(r.email)}
+                    className={`px-2 py-1 text-[11px] font-medium rounded transition-colors ${
+                      isActive
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                );
+              })}
+            </div>
             <select
               aria-label="Quick Role Switch"
               disabled={switching}
               value={QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) ? user.email : ''}
               onChange={(e) => handleQuickSwitch(e.target.value)}
-              className="text-xs border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-teal-500"
-              title="Quickly switch role"
+              className="sm:hidden text-xs border border-slate-200 bg-slate-50 text-slate-700 rounded-md px-2 py-1"
             >
-              {!QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) && (
-                <option value="">Switch Role...</option>
-              )}
+              {!QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) && <option value="">Switch Role...</option>}
               {QUICK_SWITCH_ROLES.map((r) => (
-                <option key={r.email} value={r.email}>
-                  {r.label}
-                </option>
+                <option key={r.email} value={r.email}>{r.label}</option>
               ))}
             </select>
 

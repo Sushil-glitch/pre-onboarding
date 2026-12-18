@@ -84,6 +84,20 @@ async function main() {
     },
   });
 
+  await prisma.user.upsert({
+    where: { email: 'hr.ae@gmail.com' },
+    update: {},
+    create: {
+      employeeCode: 'AE-004',
+      fullName: 'AE HR Manager',
+      email: 'hr.ae@gmail.com',
+      passwordHash: await bcrypt.hash('hr@123', 10),
+      role: 'HR',
+      accountStatus: 'ACTIVE',
+      onboardingStatus: 'ONBOARDING_APPROVED',
+    },
+  });
+
   console.log('Clean seed completed.');
 }
 

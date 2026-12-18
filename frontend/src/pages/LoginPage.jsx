@@ -6,6 +6,7 @@ import { useAuth, getDashboardPath } from '../context/AuthContext';
 
 const QUICK_ACCOUNTS = [
   { label: 'Super Admin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
+  { label: 'HR', email: 'hr.ae@gmail.com', password: 'hr@123' },
   { label: 'Manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
   { label: 'Employee', email: 'employee.ae@gmail.com', password: 'employee@123' },
 ];
