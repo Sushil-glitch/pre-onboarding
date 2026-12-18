@@ -4,6 +4,12 @@ import { motion } from 'motion/react';
 import { Lock, Mail, AlertCircle, ArrowLeft } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
 
+const QUICK_ACCOUNTS = [
+  { label: 'Super Admin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
+  { label: 'Manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
+  { label: 'Employee', email: 'employee.ae@gmail.com', password: 'employee@123' },
+];
+
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
@@ -103,9 +109,24 @@ export function LoginPage() {
           </button>
         </form>
 
-        <p className="mt-5 text-[11px] text-slate-500 text-center">
-          Accounts are provisioned by HR or Super Admin. Contact support if you need access.
-        </p>
+        <div className="mt-6 pt-4 border-t border-slate-200">
+          <p className="text-xs font-medium text-slate-500 mb-2">Quick-fill accounts</p>
+          <div className="flex flex-wrap gap-1.5">
+            {QUICK_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.email}
+                type="button"
+                onClick={() => {
+                  setEmail(acc.email);
+                  setPassword(acc.password);
+                }}
+                className="text-xs px-2.5 py-1 rounded border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 transition-colors"
+              >
+                {acc.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </motion.div>
     </div>
   );

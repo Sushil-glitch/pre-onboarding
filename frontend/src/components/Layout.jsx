@@ -37,14 +37,34 @@ const NAV_ITEMS = [
   { to: '/feedback-retraining', label: 'Feedback & Retraining', icon: MessageSquareWarning, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
 ];
 
+const QUICK_SWITCH_ROLES = [
+  { label: 'Super Admin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
+  { label: 'Manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
+  { label: 'Employee', email: 'employee.ae@gmail.com', password: 'employee@123' },
+];
+
 export function Layout() {
-  const { user, logout } = useAuth();
+  const { user, login, logout } = useAuth();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [switching, setSwitching] = useState(false);
+
+  const handleQuickSwitch = async (email) => {
+    const target = QUICK_SWITCH_ROLES.find((r) => r.email === email);
+    if (!target || target.email === user?.email) return;
+    setSwitching(true);
+    try {
+      const switchedUser = await login(target.email, target.password);
+      navigate(getDashboardPath(switchedUser.role));
+      fetchNotifications();
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   const fetchNotifications = async () => {
     try {
@@ -195,6 +215,24 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-2">
+            <select
+              aria-label="Quick Role Switch"
+              disabled={switching}
+              value={QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) ? user.email : ''}
+              onChange={(e) => handleQuickSwitch(e.target.value)}
+              className="text-xs border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md px-2 py-1 focus:outline-none focus:ring-1 focus:ring-teal-500"
+              title="Quickly switch role"
+            >
+              {!QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) && (
+                <option value="">Switch Role...</option>
+              )}
+              {QUICK_SWITCH_ROLES.map((r) => (
+                <option key={r.email} value={r.email}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+
             <div className="relative">
             <button
               onClick={() => {
