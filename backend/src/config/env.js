@@ -9,7 +9,7 @@ const env = {
   jwtRefreshSecret: process.env.JWT_REFRESH_SECRET || 'dev_fallback_refresh_secret_change_me',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '15m',
   jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '7d',
-  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173',
+  corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173,https://ae-preonboarding.vercel.app',
   storageProvider: process.env.STORAGE_PROVIDER || 'local',
   uploadDir: process.env.UPLOAD_DIR || 'uploads',
   smtp: {
