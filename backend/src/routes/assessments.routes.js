@@ -51,6 +51,12 @@ const evaluateAttemptSchema = z.object({
   evaluationNotes: z.string().min(2).max(2000),
 });
 
+const assignAssessmentSchema = z.object({
+  traineeId: z.string().min(1),
+  dueDate: z.string().optional().nullable(),
+  retakeAllowed: z.boolean().default(false),
+});
+
 function shuffleArray(arr) {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -222,6 +228,49 @@ router.delete(
   asyncHandler(async (req, res) => {
     await prisma.assessment.delete({ where: { id: req.params.id } });
     res.json({ success: true, message: 'Assessment deleted' });
+  })
+);
+
+// Assign assessment to a trainee
+router.post(
+  '/:id/assign',
+  authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
+  validate(assignAssessmentSchema),
+  asyncHandler(async (req, res) => {
+    const assessment = await prisma.assessment.findUnique({ where: { id: req.params.id } });
+    if (!assessment) throw new AppError('Assessment not found', 404);
+
+    const assignment = await prisma.assessmentAssignment.upsert({
+      where: { assessmentId_traineeId: { assessmentId: assessment.id, traineeId: req.body.traineeId } },
+      create: {
+        assessmentId: assessment.id,
+        traineeId: req.body.traineeId,
+        dueDate: req.body.dueDate ? new Date(req.body.dueDate) : null,
+        retakeAllowed: req.body.retakeAllowed,
+      },
+      update: {
+        dueDate: req.body.dueDate ? new Date(req.body.dueDate) : null,
+        retakeAllowed: req.body.retakeAllowed,
+      },
+    });
+
+    await prisma.user.updateMany({
+      where: {
+        id: req.body.traineeId,
+        onboardingStatus: { in: ['NOT_STARTED', 'TRAINING_IN_PROGRESS', 'PRACTICE_IN_PROGRESS'] },
+      },
+      data: { onboardingStatus: 'ASSESSMENT_PENDING' },
+    });
+
+    await createNotification({
+      userId: req.body.traineeId,
+      title: `New ${assessment.type === 'FINAL' ? 'Final' : 'Practice'} Assessment Assigned`,
+      message: `You have been assigned "${assessment.title}".`,
+      type: 'ASSESSMENT',
+      link: `/assessments/${assessment.type.toLowerCase()}`,
+    });
+
+    res.status(201).json({ success: true, data: assignment });
   })
 );
 

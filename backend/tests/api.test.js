@@ -119,6 +119,12 @@ describe('OnboardPro v1 API Integration Tests', () => {
     assert.equal(modRes.status, 200);
     assert.ok(modRes.body.data.some((m) => m.id === created.moduleId));
 
+    const assignMod = await request(app)
+      .post(`/api/v1/modules/${created.moduleId}/assign`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ traineeId: ids.trainee, isMandatory: true });
+    assert.equal(assignMod.status, 201);
+
     const progRes = await request(app)
       .post(`/api/v1/modules/${created.moduleId}/progress`)
       .set('Authorization', `Bearer ${tokens.trainee}`)
@@ -152,6 +158,18 @@ describe('OnboardPro v1 API Integration Tests', () => {
       });
     assert.equal(createAss.status, 201);
     created.assessmentId = createAss.body.data.id;
+
+    const assignAss = await request(app)
+      .post(`/api/v1/assessments/${created.assessmentId}/assign`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ traineeId: ids.trainee });
+    assert.equal(assignAss.status, 201);
+
+    const notifRes = await request(app)
+      .get('/api/v1/notifications')
+      .set('Authorization', `Bearer ${tokens.trainee}`);
+    assert.equal(notifRes.status, 200);
+    assert.ok(notifRes.body.data.notifications.length >= 1);
 
     const startRes = await request(app)
       .post(`/api/v1/assessments/${created.assessmentId}/start`)

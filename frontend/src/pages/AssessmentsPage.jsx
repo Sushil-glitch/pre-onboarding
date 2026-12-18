@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Clock, Play, CheckCircle2, XCircle, Plus, Flag } from 'lucide-react';
+import { Clock, Play, CheckCircle2, XCircle, Plus, Flag, UserPlus } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -13,6 +13,9 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
 
   const [assessments, setAssessments] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [trainees, setTrainees] = useState([]);
+  const [assignModal, setAssignModal] = useState(null);
+  const [assignTraineeId, setAssignTraineeId] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -45,9 +48,12 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
     setLoading(true);
     setError('');
     try {
-      const [aRes, dRes] = await Promise.all([api.get(`/assessments?type=${type}`), api.get('/departments')]);
+      const reqs = [api.get(`/assessments?type=${type}`), api.get('/departments')];
+      if (isStaff) reqs.push(api.get('/users?role=TRAINEE'));
+      const [aRes, dRes, uRes] = await Promise.all(reqs);
       setAssessments(aRes.data);
       setDepartments(dRes.data);
+      if (uRes) setTrainees(uRes.data);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -437,18 +443,59 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
                     <span className="text-slate-400">Not attempted</span>
                   )}
                 </div>
-                <button
-                  onClick={() => handleStart(a.id)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
-                >
-                  <Play className="h-3 w-3" />
-                  Start {type === 'FINAL' ? 'Exam' : 'Practice'}
-                </button>
+                <div className="flex items-center gap-2">
+                  {isStaff && (
+                    <button
+                      onClick={() => {
+                        setAssignModal(a);
+                        setAssignTraineeId(trainees[0]?.id || '');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-medium rounded-md"
+                    >
+                      <UserPlus className="h-3 w-3" />
+                      Assign
+                    </button>
+                  )}
+                  <button
+                    onClick={() => handleStart(a.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
+                  >
+                    <Play className="h-3 w-3" />
+                    Start {type === 'FINAL' ? 'Exam' : 'Practice'}
+                  </button>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {assignModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await api.post(`/assessments/${assignModal.id}/assign`, { traineeId: assignTraineeId });
+              toast('Assessment assigned to trainee');
+              setAssignModal(null);
+            }}
+            className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4"
+          >
+            <h3 className="text-sm font-semibold text-slate-900">Assign Assessment — {assignModal.title}</h3>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">Select Trainee</label>
+              <select required value={assignTraineeId} onChange={(e) => setAssignTraineeId(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
+                <option value="">Select Trainee</option>
+                {trainees.map((t) => <option key={t.id} value={t.id}>{t.fullName} ({t.employeeCode})</option>)}
+              </select>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAssignModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Assign</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

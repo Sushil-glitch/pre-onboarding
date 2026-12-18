@@ -1,26 +1,34 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Plus, BookOpen } from 'lucide-react';
+import { CheckCircle2, Clock, Plus, BookOpen, UserPlus } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
 
 export function ModulesPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const canEdit = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
   const [modules, setModules] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [trainees, setTrainees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', content: '', durationMinutes: 30, departmentId: '' });
+  const [assignModal, setAssignModal] = useState(null);
+  const [assignForm, setAssignForm] = useState({ traineeId: '', dueDate: '', isMandatory: true });
 
   const load = async () => {
     setLoading(true);
     try {
-      const [mRes, dRes] = await Promise.all([api.get('/modules'), api.get('/departments')]);
+      const reqs = [api.get('/modules'), api.get('/departments')];
+      if (canEdit) reqs.push(api.get('/users?role=TRAINEE'));
+      const [mRes, dRes, uRes] = await Promise.all(reqs);
       setModules(mRes.data);
       setDepartments(dRes.data);
+      if (uRes) setTrainees(uRes.data);
       if (mRes.data.length > 0 && !selected) setSelected(mRes.data[0]);
     } finally {
       setLoading(false);
@@ -45,9 +53,22 @@ export function ModulesPage() {
       durationMinutes: Number(form.durationMinutes),
       departmentId: form.departmentId || null,
     });
+    toast('Training module created');
     setShowCreate(false);
     setForm({ title: '', description: '', content: '', durationMinutes: 30, departmentId: '' });
     load();
+  };
+
+  const handleAssign = async (e) => {
+    e.preventDefault();
+    await api.post(`/modules/${assignModal.id}/assign`, {
+      traineeId: assignForm.traineeId,
+      dueDate: assignForm.dueDate || null,
+      isMandatory: assignForm.isMandatory,
+    });
+    toast('Training module assigned to trainee');
+    setAssignModal(null);
+    setAssignForm({ traineeId: '', dueDate: '', isMandatory: true });
   };
 
   if (loading) return <Loader label="Loading training modules..." />;
@@ -123,6 +144,18 @@ export function ModulesPage() {
                   <h2 className="text-base font-semibold text-slate-900 mt-0.5">{selected.title}</h2>
                   <p className="text-xs text-slate-500 mt-1">{selected.description}</p>
                 </div>
+                {canEdit && (
+                  <button
+                    onClick={() => {
+                      setAssignModal(selected);
+                      setAssignForm({ traineeId: trainees[0]?.id || '', dueDate: '', isMandatory: true });
+                    }}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    Assign to Trainee
+                  </button>
+                )}
                 {user.role === 'TRAINEE' && (
                   <button
                     onClick={() => handleComplete(selected)}
@@ -150,6 +183,30 @@ export function ModulesPage() {
           )}
         </div>
       </div>
+      {assignModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleAssign} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900">Assign Module — {assignModal.title}</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Select Trainee</label>
+                <select required value={assignForm.traineeId} onChange={(e) => setAssignForm({ ...assignForm, traineeId: e.target.value })} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
+                  <option value="">Select Trainee</option>
+                  {trainees.map((t) => <option key={t.id} value={t.id}>{t.fullName} ({t.employeeCode})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Due Date (Optional)</label>
+                <input type="date" value={assignForm.dueDate} onChange={(e) => setAssignForm({ ...assignForm, dueDate: e.target.value })} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAssignModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Assign Module</button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
