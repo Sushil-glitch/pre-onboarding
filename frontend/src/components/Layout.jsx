@@ -41,7 +41,6 @@ const QUICK_SWITCH_ROLES = [
   { label: 'Super Admin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
   { label: 'Manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
   { label: 'Employee', email: 'employee.ae@gmail.com', password: 'employee@123' },
-  { label: 'HR', email: 'hr@company.com', password: 'Password@123' },
 ];
 
 export function Layout() {

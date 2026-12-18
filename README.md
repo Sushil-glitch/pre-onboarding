@@ -27,11 +27,10 @@ npm install
 npm run dev
 ```
 
-## Demo Accounts
+## Initial Accounts
 - **Super Admin**: `superadmin.ae@gmail.com` / `superadmin@123`
 - **Manager**: `manager.ae@gmail.com` / `manager@123`
 - **Employee (Trainee)**: `employee.ae@gmail.com` / `employee@123`
-- **HR**: `hr@company.com` / `Password@123`
 
 ## Deployment
 - **Backend (Render)**: Configured via `render.yaml` (`rootDir: backend`).

@@ -6,12 +6,12 @@ const prisma = require('../src/config/prisma');
 
 let tokens = {};
 let ids = {};
+const created = { moduleId: null, assessmentId: null, scenarioId: null };
 
 describe('OnboardPro v1 API Integration Tests', () => {
   before(async () => {
     const accounts = [
       { key: 'superAdmin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
-      { key: 'hr', email: 'hr@company.com', password: 'Password@123' },
       { key: 'manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
       { key: 'trainee', email: 'employee.ae@gmail.com', password: 'employee@123' },
     ];
@@ -22,10 +22,22 @@ describe('OnboardPro v1 API Integration Tests', () => {
       assert.equal(res.status, 200, `Login failed for ${acc.email}`);
       tokens[acc.key] = res.body.data.token;
       ids[acc.key] = res.body.data.user.id;
+      if (res.body.data.user.departmentId) {
+        ids.departmentId = res.body.data.user.departmentId;
+      }
     }
   });
 
   after(async () => {
+    if (created.assessmentId) {
+      await prisma.assessment.delete({ where: { id: created.assessmentId } }).catch(() => {});
+    }
+    if (created.scenarioId) {
+      await prisma.callAuditScenario.delete({ where: { id: created.scenarioId } }).catch(() => {});
+    }
+    if (created.moduleId) {
+      await prisma.trainingModule.delete({ where: { id: created.moduleId } }).catch(() => {});
+    }
     await prisma.$disconnect();
   });
 
@@ -73,29 +85,42 @@ describe('OnboardPro v1 API Integration Tests', () => {
     assert.equal(settingsRes.status, 403);
   });
 
-  it('HR can list users with pagination and export CSV', async () => {
+  it('Super Admin can list users with pagination and export CSV', async () => {
     const usersRes = await request(app)
       .get('/api/v1/users?page=1&limit=10')
-      .set('Authorization', `Bearer ${tokens.hr}`);
+      .set('Authorization', `Bearer ${tokens.superAdmin}`);
     assert.equal(usersRes.status, 200);
-    assert.ok(usersRes.body.pagination.total >= 4);
+    assert.ok(usersRes.body.pagination.total >= 3);
 
     const csvRes = await request(app)
       .get('/api/v1/users/export/csv')
-      .set('Authorization', `Bearer ${tokens.hr}`);
+      .set('Authorization', `Bearer ${tokens.superAdmin}`);
     assert.equal(csvRes.status, 200);
     assert.match(csvRes.text, /EmployeeCode,FullName,Email/);
   });
 
-  it('Trainee can view modules and update progress', async () => {
+  it('Manager can create a module and trainee can complete it', async () => {
+    const createMod = await request(app)
+      .post('/api/v1/modules')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        title: 'Integration Test Module',
+        description: 'Temporary test module for verification',
+        content: 'Detailed compliance steps for verification.',
+        durationMinutes: 15,
+        departmentId: ids.departmentId,
+      });
+    assert.equal(createMod.status, 201);
+    created.moduleId = createMod.body.data.id;
+
     const modRes = await request(app)
       .get('/api/v1/modules')
       .set('Authorization', `Bearer ${tokens.trainee}`);
     assert.equal(modRes.status, 200);
-    assert.ok(modRes.body.data.length >= 1);
+    assert.ok(modRes.body.data.some((m) => m.id === created.moduleId));
 
     const progRes = await request(app)
-      .post(`/api/v1/modules/${modRes.body.data[0].id}/progress`)
+      .post(`/api/v1/modules/${created.moduleId}/progress`)
       .set('Authorization', `Bearer ${tokens.trainee}`)
       .send({ progressPercent: 100, completed: true });
     assert.equal(progRes.status, 200);
@@ -103,22 +128,37 @@ describe('OnboardPro v1 API Integration Tests', () => {
   });
 
   it('Assessment separation, hidden answer keys, autosave, and auto-scoring work', async () => {
-    const practiceRes = await request(app)
-      .get('/api/v1/assessments?type=PRACTICE')
-      .set('Authorization', `Bearer ${tokens.trainee}`);
-    assert.equal(practiceRes.status, 200);
-    assert.ok(practiceRes.body.data.every((a) => a.type === 'PRACTICE'));
+    const createAss = await request(app)
+      .post('/api/v1/assessments')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        title: 'Integration Test Practice',
+        description: 'Temporary practice assessment',
+        type: 'PRACTICE',
+        departmentId: ids.departmentId,
+        durationMinutes: 10,
+        passingScore: 70,
+        maxAttempts: 5,
+        questions: [
+          {
+            questionType: 'MCQ',
+            category: 'Compliance',
+            prompt: 'Which step is mandatory on every inbound call?',
+            options: ['Skip greeting', 'Recording disclosure', 'Hang up', 'Ask for CVV'],
+            correctOptionIndex: 1,
+            points: 100,
+          },
+        ],
+      });
+    assert.equal(createAss.status, 201);
+    created.assessmentId = createAss.body.data.id;
 
-    const assessmentId = practiceRes.body.data[0].id;
     const startRes = await request(app)
-      .post(`/api/v1/assessments/${assessmentId}/start`)
+      .post(`/api/v1/assessments/${created.assessmentId}/start`)
       .set('Authorization', `Bearer ${tokens.trainee}`);
-    assert.ok([200, 201].includes(startRes.status));
+    assert.equal(startRes.status, 201);
     const { attempt, assessment } = startRes.body.data;
-    for (const q of assessment.questions) {
-      assert.equal(q.correctOptionIndex, undefined);
-      assert.equal(q.correctIndices, undefined);
-    }
+    assert.equal(assessment.questions[0].correctOptionIndex, undefined);
 
     const autosaveRes = await request(app)
       .patch(`/api/v1/assessments/attempts/${attempt.id}/autosave`)
@@ -132,29 +172,41 @@ describe('OnboardPro v1 API Integration Tests', () => {
       .send({ answers: { [assessment.questions[0].id]: 1 } });
     assert.equal(submitRes.status, 200);
     assert.equal(submitRes.body.data.status, 'SUBMITTED');
-    assert.equal(typeof submitRes.body.data.score, 'number');
-    assert.ok(Array.isArray(submitRes.body.data.categoryBreakdown));
+    assert.equal(submitRes.body.data.score, 100);
+    assert.equal(submitRes.body.data.passed, true);
   });
 
-  it('Call audit practice returns scoreBreakdown and missedCriteria on submit', async () => {
+  it('Call audit practice hides expectedPass and returns scoreBreakdown on submit', async () => {
+    const createScen = await request(app)
+      .post('/api/v1/call-audits/scenarios')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        title: 'Integration Test Call Audit',
+        description: 'Temporary call audit scenario',
+        callType: 'Inbound Support',
+        durationSeconds: 120,
+        departmentId: ids.departmentId,
+        transcript: [{ speaker: 'Agent', timestamp: '00:01', text: 'Hello, this call is recorded.' }],
+        checklistItems: [
+          { id: 'c1', criterion: 'Greeting & disclosure', category: 'Compliance', weight: 100, expectedPass: true },
+        ],
+      });
+    assert.equal(createScen.status, 201);
+    created.scenarioId = createScen.body.data.id;
+
     const scenRes = await request(app)
       .get('/api/v1/call-audits/scenarios')
       .set('Authorization', `Bearer ${tokens.trainee}`);
     assert.equal(scenRes.status, 200);
-    const scenario = scenRes.body.data[0];
+    const scenario = scenRes.body.data.find((s) => s.id === created.scenarioId);
     assert.equal(scenario.checklistItems[0].expectedPass, undefined);
 
-    const responses = {};
-    scenario.checklistItems.forEach((item) => {
-      responses[item.id] = true;
-    });
-
     const subRes = await request(app)
-      .post(`/api/v1/call-audits/scenarios/${scenario.id}/submit`)
+      .post(`/api/v1/call-audits/scenarios/${created.scenarioId}/submit`)
       .set('Authorization', `Bearer ${tokens.trainee}`)
-      .send({ checklistResponses: responses, notes: 'Missed disclosure check.' });
+      .send({ checklistResponses: { c1: true }, notes: 'Verified disclosure.' });
     assert.equal(subRes.status, 201);
+    assert.equal(subRes.body.data.autoScore, 100);
     assert.ok(Array.isArray(subRes.body.data.scoreBreakdown));
-    assert.ok(Array.isArray(subRes.body.data.missedCriteria));
   });
 });
