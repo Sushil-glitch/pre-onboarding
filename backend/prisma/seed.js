@@ -17,7 +17,7 @@ async function main() {
     },
   });
 
-  await prisma.department.upsert({
+  const salesPointDept = await prisma.department.upsert({
     where: { code: 'SALESPOINT' },
     update: {},
     create: {
@@ -94,6 +94,21 @@ async function main() {
       passwordHash: await bcrypt.hash('hr@123', 10),
       role: 'HR',
       accountStatus: 'ACTIVE',
+      onboardingStatus: 'ONBOARDING_APPROVED',
+    },
+  });
+
+  await prisma.user.upsert({
+    where: { email: 'trainer.sales.ae@gmail.com' },
+    update: {},
+    create: {
+      employeeCode: 'AE-005',
+      fullName: 'SalesPoint Trainer',
+      email: 'trainer.sales.ae@gmail.com',
+      passwordHash: await bcrypt.hash('trainer@123', 10),
+      role: 'TRAINER_MANAGER',
+      accountStatus: 'ACTIVE',
+      departmentId: salesPointDept.id,
       onboardingStatus: 'ONBOARDING_APPROVED',
     },
   });
