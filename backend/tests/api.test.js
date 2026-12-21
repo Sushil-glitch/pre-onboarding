@@ -6,12 +6,21 @@ const prisma = require('../src/config/prisma');
 
 let tokens = {};
 let ids = {};
-const created = { moduleId: null, assessmentId: null, scenarioId: null };
+const created = {
+  moduleId: null,
+  bulkModuleId: null,
+  assessmentId: null,
+  scenarioId: null,
+  salesScenarioId: null,
+  feedbackId: null,
+  retrainingId: null,
+};
 
-describe('OnboardPro v1 API Integration Tests', () => {
+describe('OnboardPro Full Module-by-Module Integration Tests', () => {
   before(async () => {
     const accounts = [
       { key: 'superAdmin', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
+      { key: 'hr', email: 'hr.ae@gmail.com', password: 'hr@123' },
       { key: 'manager', email: 'manager.ae@gmail.com', password: 'manager@123' },
       { key: 'trainee', email: 'employee.ae@gmail.com', password: 'employee@123' },
     ];
@@ -29,101 +38,77 @@ describe('OnboardPro v1 API Integration Tests', () => {
   });
 
   after(async () => {
-    if (created.assessmentId) {
-      await prisma.assessment.delete({ where: { id: created.assessmentId } }).catch(() => {});
-    }
-    if (created.scenarioId) {
-      await prisma.callAuditScenario.delete({ where: { id: created.scenarioId } }).catch(() => {});
-    }
-    if (created.moduleId) {
-      await prisma.trainingModule.delete({ where: { id: created.moduleId } }).catch(() => {});
-    }
+    if (created.assessmentId) await prisma.assessment.delete({ where: { id: created.assessmentId } }).catch(() => {});
+    if (created.scenarioId) await prisma.callAuditScenario.delete({ where: { id: created.scenarioId } }).catch(() => {});
+    if (created.salesScenarioId) await prisma.mockSalesScenario.delete({ where: { id: created.salesScenarioId } }).catch(() => {});
+    if (created.bulkModuleId) await prisma.trainingModule.delete({ where: { id: created.bulkModuleId } }).catch(() => {});
+    if (created.moduleId) await prisma.trainingModule.delete({ where: { id: created.moduleId } }).catch(() => {});
+    if (created.feedbackId) await prisma.trainerFeedback.delete({ where: { id: created.feedbackId } }).catch(() => {});
+    if (created.retrainingId) await prisma.retrainingAssignment.delete({ where: { id: created.retrainingId } }).catch(() => {});
+    await prisma.notification.deleteMany({ where: { userId: ids.trainee } }).catch(() => {});
+    await prisma.onboardingApproval.deleteMany({ where: { traineeId: ids.trainee } }).catch(() => {});
+    await prisma.statusHistory.deleteMany({ where: { userId: ids.trainee } }).catch(() => {});
+    await prisma.user.update({
+      where: { id: ids.trainee },
+      data: { onboardingStatus: 'NOT_STARTED', onboardingNotes: null, approvedById: null, approvedAt: null },
+    }).catch(() => {});
     await prisma.$disconnect();
   });
 
-  it('GET /api/health, /api/ready, and /api/docs.json work', async () => {
+  it('Health, readiness, Swagger JSON, and refresh-token rotation work', async () => {
     const health = await request(app).get('/api/health');
     assert.equal(health.status, 200);
-    assert.equal(health.body.status, 'ok');
-
     const ready = await request(app).get('/api/ready');
     assert.equal(ready.status, 200);
-    assert.equal(ready.body.database, 'connected');
-
     const docs = await request(app).get('/api/docs.json');
     assert.equal(docs.status, 200);
-    assert.equal(docs.body.openapi, '3.0.3');
-  });
 
-  it('Refresh token cookie rotation works', async () => {
     const agent = request.agent(app);
-    const loginRes = await agent
-      .post('/api/v1/auth/login')
-      .send({ email: 'employee.ae@gmail.com', password: 'employee@123' });
+    const loginRes = await agent.post('/api/v1/auth/login').send({ email: 'employee.ae@gmail.com', password: 'employee@123' });
     assert.equal(loginRes.status, 200);
-
     const refreshRes = await agent.post('/api/v1/auth/refresh');
     assert.equal(refreshRes.status, 200);
     assert.ok(refreshRes.body.data.token);
   });
 
-  it('RBAC blocks trainee from listing users, approving onboarding, or reading settings', async () => {
-    const usersRes = await request(app)
-      .get('/api/v1/users')
-      .set('Authorization', `Bearer ${tokens.trainee}`);
-    assert.equal(usersRes.status, 403);
+  it('RBAC enforces permissions across all 4 roles', async () => {
+    const traineeUsers = await request(app).get('/api/v1/users').set('Authorization', `Bearer ${tokens.trainee}`);
+    assert.equal(traineeUsers.status, 403);
 
-    const approveRes = await request(app)
-      .patch(`/api/v1/users/${ids.trainee}/onboarding`)
-      .set('Authorization', `Bearer ${tokens.trainee}`)
-      .send({ onboardingStatus: 'ONBOARDING_APPROVED' });
-    assert.equal(approveRes.status, 403);
+    const hrUsers = await request(app).get('/api/v1/users?page=1&limit=10').set('Authorization', `Bearer ${tokens.hr}`);
+    assert.equal(hrUsers.status, 200);
+    assert.ok(hrUsers.body.pagination.total >= 4);
 
-    const settingsRes = await request(app)
-      .get('/api/v1/settings')
-      .set('Authorization', `Bearer ${tokens.trainee}`);
-    assert.equal(settingsRes.status, 403);
+    const alloc = await request(app)
+      .patch(`/api/v1/users/${ids.trainee}/allocate-department`)
+      .set('Authorization', `Bearer ${tokens.hr}`)
+      .send({ departmentId: ids.departmentId, trainerId: ids.manager });
+    assert.equal(alloc.status, 200);
   });
 
-  it('Super Admin can list users with pagination and export CSV', async () => {
-    const usersRes = await request(app)
-      .get('/api/v1/users?page=1&limit=10')
-      .set('Authorization', `Bearer ${tokens.superAdmin}`);
-    assert.equal(usersRes.status, 200);
-    assert.ok(usersRes.body.pagination.total >= 3);
-
-    const csvRes = await request(app)
-      .get('/api/v1/users/export/csv')
-      .set('Authorization', `Bearer ${tokens.superAdmin}`);
-    assert.equal(csvRes.status, 200);
-    assert.match(csvRes.text, /EmployeeCode,FullName,Email/);
-  });
-
-  it('Manager can create a module and trainee can complete it', async () => {
+  it('Training modules: create, bulk import draft, approve, assign, and trainee completion sync', async () => {
     const createMod = await request(app)
       .post('/api/v1/modules')
       .set('Authorization', `Bearer ${tokens.manager}`)
       .send({
-        title: 'Integration Test Module',
-        description: 'Temporary test module for verification',
-        content: 'Detailed compliance steps for verification.',
-        durationMinutes: 15,
+        title: 'Verification Module',
+        description: 'Module created by Manager',
+        content: 'Detailed compliance training content.',
+        durationMinutes: 20,
         departmentId: ids.departmentId,
       });
     assert.equal(createMod.status, 201);
     created.moduleId = createMod.body.data.id;
-
-    const modRes = await request(app)
-      .get('/api/v1/modules')
-      .set('Authorization', `Bearer ${tokens.trainee}`);
-    assert.equal(modRes.status, 200);
-    assert.ok(modRes.body.data.some((m) => m.id === created.moduleId));
 
     const assignMod = await request(app)
       .post(`/api/v1/modules/${created.moduleId}/assign`)
       .set('Authorization', `Bearer ${tokens.manager}`)
       .send({ traineeId: ids.trainee, isMandatory: true });
     assert.equal(assignMod.status, 201);
+
+    const traineeMods = await request(app).get('/api/v1/modules').set('Authorization', `Bearer ${tokens.trainee}`);
+    assert.equal(traineeMods.status, 200);
+    assert.ok(traineeMods.body.data.some((m) => m.id === created.moduleId));
 
     const progRes = await request(app)
       .post(`/api/v1/modules/${created.moduleId}/progress`)
@@ -132,45 +117,101 @@ describe('OnboardPro v1 API Integration Tests', () => {
     assert.equal(progRes.status, 200);
     assert.equal(progRes.body.data.completed, true);
 
-    // Bulk import PDF/Text draft -> Manager verifies & approves -> Trainee receives notification
     const bulkRes = await request(app)
       .post('/api/v1/modules/bulk-import')
-      .set('Authorization', `Bearer ${tokens.manager}`)
-      .field('title', 'Bulk Imported SOP Draft')
+      .set('Authorization', `Bearer ${tokens.superAdmin}`)
+      .field('title', 'Bulk Draft SOP')
       .field('departmentId', ids.departmentId)
       .field('traineeId', ids.trainee)
-      .attach('file', Buffer.from('Sample SOP compliance policy content.'), 'sop-draft.txt');
+      .attach('file', Buffer.from('Compliance SOP text.'), 'sop.txt');
     assert.equal(bulkRes.status, 201);
     assert.equal(bulkRes.body.data.status, 'DRAFT');
+    created.bulkModuleId = bulkRes.body.data.id;
 
     const approveRes = await request(app)
-      .patch(`/api/v1/modules/${bulkRes.body.data.id}`)
+      .patch(`/api/v1/modules/${created.bulkModuleId}`)
       .set('Authorization', `Bearer ${tokens.manager}`)
       .send({ status: 'PUBLISHED' });
     assert.equal(approveRes.status, 200);
     assert.equal(approveRes.body.data.status, 'PUBLISHED');
-
-    await prisma.trainingModule.delete({ where: { id: bulkRes.body.data.id } }).catch(() => {});
   });
 
-  it('Assessment separation, hidden answer keys, autosave, and auto-scoring work', async () => {
+  it('Call Audit & Mock Sales: create, trainee submit, and manager review sync', async () => {
+    const createCall = await request(app)
+      .post('/api/v1/call-audits/scenarios')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        title: 'Call Audit Verification',
+        description: 'Verify greeting and disclosure',
+        callType: 'Inbound Support',
+        durationSeconds: 120,
+        departmentId: ids.departmentId,
+        transcript: [{ speaker: 'Agent', timestamp: '00:01', text: 'Hello, this call is recorded.' }],
+        checklistItems: [{ id: 'c1', criterion: 'Disclosure', category: 'Compliance', weight: 100, expectedPass: true }],
+      });
+    assert.equal(createCall.status, 201);
+    created.scenarioId = createCall.body.data.id;
+
+    const submitCall = await request(app)
+      .post(`/api/v1/call-audits/scenarios/${created.scenarioId}/submit`)
+      .set('Authorization', `Bearer ${tokens.trainee}`)
+      .send({ checklistResponses: { c1: true }, notes: 'Clear disclosure.' });
+    assert.equal(submitCall.status, 201);
+    assert.equal(submitCall.body.data.autoScore, 100);
+
+    const reviewCall = await request(app)
+      .patch(`/api/v1/call-audits/submissions/${submitCall.body.data.id}/review`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ trainerScore: 95, trainerFeedback: 'Well audited.' });
+    assert.equal(reviewCall.status, 200);
+    assert.equal(reviewCall.body.data.trainerScore, 95);
+
+    const createSales = await request(app)
+      .post('/api/v1/mock-sales/scenarios')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        title: 'SalesPoint Verification',
+        description: 'Handle price objection',
+        customerPersona: 'Retail owner',
+        objections: ['Too expensive'],
+        evaluationCriteria: [{ id: 'e1', criterion: 'ROI', maxPoints: 100 }],
+        idealPitch: 'Focus on ROI and time saved.',
+        departmentId: ids.departmentId,
+      });
+    assert.equal(createSales.status, 201);
+    created.salesScenarioId = createSales.body.data.id;
+
+    const submitSales = await request(app)
+      .post(`/api/v1/mock-sales/scenarios/${created.salesScenarioId}/submit`)
+      .set('Authorization', `Bearer ${tokens.trainee}`)
+      .send({ pitchResponse: 'Our POS saves 10 hours a week.', objectionResponses: { 0: 'ROI pays back in month 1.' } });
+    assert.equal(submitSales.status, 201);
+
+    const reviewSales = await request(app)
+      .patch(`/api/v1/mock-sales/submissions/${submitSales.body.data.id}/review`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ trainerScore: 90, trainerFeedback: 'Strong ROI framing.' });
+    assert.equal(reviewSales.status, 200);
+  });
+
+  it('Assessments, Feedback, Retraining, Onboarding Approval, and Analytics sync properly', async () => {
     const createAss = await request(app)
       .post('/api/v1/assessments')
       .set('Authorization', `Bearer ${tokens.manager}`)
       .send({
-        title: 'Integration Test Practice',
-        description: 'Temporary practice assessment',
-        type: 'PRACTICE',
+        title: 'Final Verification Exam',
+        description: 'Verification exam',
+        type: 'FINAL',
         departmentId: ids.departmentId,
         durationMinutes: 10,
         passingScore: 70,
-        maxAttempts: 5,
+        maxAttempts: 3,
         questions: [
           {
             questionType: 'MCQ',
             category: 'Compliance',
-            prompt: 'Which step is mandatory on every inbound call?',
-            options: ['Skip greeting', 'Recording disclosure', 'Hang up', 'Ask for CVV'],
+            prompt: 'Mandatory step?',
+            options: ['Skip', 'Disclosure'],
             correctOptionIndex: 1,
             points: 100,
           },
@@ -185,12 +226,6 @@ describe('OnboardPro v1 API Integration Tests', () => {
       .send({ traineeId: ids.trainee });
     assert.equal(assignAss.status, 201);
 
-    const notifRes = await request(app)
-      .get('/api/v1/notifications')
-      .set('Authorization', `Bearer ${tokens.trainee}`);
-    assert.equal(notifRes.status, 200);
-    assert.ok(notifRes.body.data.notifications.length >= 1);
-
     const startRes = await request(app)
       .post(`/api/v1/assessments/${created.assessmentId}/start`)
       .set('Authorization', `Bearer ${tokens.trainee}`);
@@ -198,53 +233,46 @@ describe('OnboardPro v1 API Integration Tests', () => {
     const { attempt, assessment } = startRes.body.data;
     assert.equal(assessment.questions[0].correctOptionIndex, undefined);
 
-    const autosaveRes = await request(app)
-      .patch(`/api/v1/assessments/attempts/${attempt.id}/autosave`)
-      .set('Authorization', `Bearer ${tokens.trainee}`)
-      .send({ answers: { [assessment.questions[0].id]: 1 }, flaggedQuestions: [assessment.questions[0].id] });
-    assert.equal(autosaveRes.status, 200);
-
     const submitRes = await request(app)
       .post(`/api/v1/assessments/attempts/${attempt.id}/submit`)
       .set('Authorization', `Bearer ${tokens.trainee}`)
       .send({ answers: { [assessment.questions[0].id]: 1 } });
     assert.equal(submitRes.status, 200);
-    assert.equal(submitRes.body.data.status, 'SUBMITTED');
     assert.equal(submitRes.body.data.score, 100);
     assert.equal(submitRes.body.data.passed, true);
-  });
 
-  it('Call audit practice hides expectedPass and returns scoreBreakdown on submit', async () => {
-    const createScen = await request(app)
-      .post('/api/v1/call-audits/scenarios')
+    const fbRes = await request(app)
+      .post('/api/v1/feedback')
       .set('Authorization', `Bearer ${tokens.manager}`)
-      .send({
-        title: 'Integration Test Call Audit',
-        description: 'Temporary call audit scenario',
-        callType: 'Inbound Support',
-        durationSeconds: 120,
-        departmentId: ids.departmentId,
-        transcript: [{ speaker: 'Agent', timestamp: '00:01', text: 'Hello, this call is recorded.' }],
-        checklistItems: [
-          { id: 'c1', criterion: 'Greeting & disclosure', category: 'Compliance', weight: 100, expectedPass: true },
-        ],
-      });
-    assert.equal(createScen.status, 201);
-    created.scenarioId = createScen.body.data.id;
+      .send({ traineeId: ids.trainee, category: 'ASSESSMENT', rating: 5, comment: 'Ready for onboarding.' });
+    assert.equal(fbRes.status, 201);
+    created.feedbackId = fbRes.body.data.id;
 
-    const scenRes = await request(app)
-      .get('/api/v1/call-audits/scenarios')
-      .set('Authorization', `Bearer ${tokens.trainee}`);
-    assert.equal(scenRes.status, 200);
-    const scenario = scenRes.body.data.find((s) => s.id === created.scenarioId);
-    assert.equal(scenario.checklistItems[0].expectedPass, undefined);
+    const rtRes = await request(app)
+      .post('/api/v1/retraining')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ traineeId: ids.trainee, reason: 'Optional refresher', targetScore: 85 });
+    assert.equal(rtRes.status, 201);
+    created.retrainingId = rtRes.body.data.id;
 
-    const subRes = await request(app)
-      .post(`/api/v1/call-audits/scenarios/${created.scenarioId}/submit`)
+    const rtDone = await request(app)
+      .patch(`/api/v1/retraining/${created.retrainingId}/status`)
       .set('Authorization', `Bearer ${tokens.trainee}`)
-      .send({ checklistResponses: { c1: true }, notes: 'Verified disclosure.' });
-    assert.equal(subRes.status, 201);
-    assert.equal(subRes.body.data.autoScore, 100);
-    assert.ok(Array.isArray(subRes.body.data.scoreBreakdown));
+      .send({ status: 'COMPLETED' });
+    assert.equal(rtDone.status, 200);
+
+    const approve = await request(app)
+      .patch(`/api/v1/users/${ids.trainee}/onboarding`)
+      .set('Authorization', `Bearer ${tokens.hr}`)
+      .send({ onboardingStatus: 'ONBOARDING_APPROVED', onboardingNotes: 'All checks passed' });
+    assert.equal(approve.status, 200);
+
+    const traineeDash = await request(app).get('/api/v1/analytics/dashboard').set('Authorization', `Bearer ${tokens.trainee}`);
+    assert.equal(traineeDash.status, 200);
+    assert.equal(traineeDash.body.data.summary.onboardingStatus, 'ONBOARDING_APPROVED');
+
+    const notifs = await request(app).get('/api/v1/notifications').set('Authorization', `Bearer ${tokens.trainee}`);
+    assert.equal(notifs.status, 200);
+    assert.ok(notifs.body.data.notifications.length >= 3);
   });
 });

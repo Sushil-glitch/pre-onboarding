@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Send, MessageSquare } from 'lucide-react';
+import { Send, MessageSquare, Plus } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -12,9 +12,19 @@ export function MockSalesPage() {
   const isStaff = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
   const [scenarios, setScenarios] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [active, setActive] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    title: '',
+    description: '',
+    customerPersona: '',
+    objection: 'Your pricing is higher than our current tool.',
+    idealPitch: '',
+    departmentId: '',
+  });
   const [pitchResponse, setPitchResponse] = useState('');
   const [objectionResponses, setObjectionResponses] = useState({});
   const [branchChoices, setBranchChoices] = useState({});
@@ -25,13 +35,35 @@ export function MockSalesPage() {
   const load = async () => {
     setLoading(true);
     try {
-      const [sRes, subRes] = await Promise.all([api.get('/mock-sales/scenarios'), api.get('/mock-sales/submissions')]);
+      const [sRes, subRes, dRes] = await Promise.all([
+        api.get('/mock-sales/scenarios'),
+        api.get('/mock-sales/submissions'),
+        api.get('/departments'),
+      ]);
       setScenarios(sRes.data);
       setSubmissions(subRes.data);
+      setDepartments(dRes.data);
       if (sRes.data.length > 0 && !active) setActive(sRes.data[0]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCreateScenario = async (e) => {
+    e.preventDefault();
+    const res = await api.post('/mock-sales/scenarios', {
+      title: createForm.title,
+      description: createForm.description,
+      customerPersona: createForm.customerPersona,
+      objections: [createForm.objection],
+      evaluationCriteria: [{ id: 'e1', criterion: 'Discovery & Objection Handling', maxPoints: 100 }],
+      idealPitch: createForm.idealPitch,
+      departmentId: createForm.departmentId || departments[0]?.id,
+    });
+    toast('Mock sales scenario created');
+    setShowCreate(false);
+    setActive(res.data);
+    load();
   };
 
   useEffect(() => {
@@ -69,10 +101,46 @@ export function MockSalesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900">SalesPoint Mock Scenarios</h1>
-        <p className="text-xs text-slate-500">Practice branching customer conversations, consultative pitches, and objection handling.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900">SalesPoint Mock Scenarios</h1>
+          <p className="text-xs text-slate-500">Practice branching customer conversations, consultative pitches, and objection handling.</p>
+        </div>
+        {isStaff && (
+          <button
+            onClick={() => setShowCreate((s) => !s)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New Sales Scenario
+          </button>
+        )}
       </div>
+
+      {showCreate && isStaff && (
+        <form onSubmit={handleCreateScenario} className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input required placeholder="Scenario Title" value={createForm.title} onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <select required value={createForm.departmentId || departments[0]?.id || ''} onChange={(e) => setCreateForm({ ...createForm, departmentId: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+          <input required placeholder="Short Description" value={createForm.description} onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+          <input required placeholder="Customer Persona (e.g. Retail store owner...)" value={createForm.customerPersona} onChange={(e) => setCreateForm({ ...createForm, customerPersona: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+          <input required placeholder="Primary Customer Objection" value={createForm.objection} onChange={(e) => setCreateForm({ ...createForm, objection: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+          <textarea required rows={2} placeholder="Reference Ideal Pitch (hidden from trainees until submission)" value={createForm.idealPitch} onChange={(e) => setCreateForm({ ...createForm, idealPitch: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+            <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Save Scenario</button>
+          </div>
+        </form>
+      )}
+
+      {!active && (
+        <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-xs text-slate-500">
+          No mock sales scenarios created yet. {isStaff ? 'Click "New Sales Scenario" above to create one.' : 'Check back once your manager adds scenarios.'}
+        </div>
+      )}
 
       {active && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

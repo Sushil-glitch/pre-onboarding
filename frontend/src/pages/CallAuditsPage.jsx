@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Play, Pause, CheckSquare, MessageSquare } from 'lucide-react';
+import { Play, Pause, CheckSquare, MessageSquare, Plus } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -12,9 +12,21 @@ export function CallAuditsPage() {
   const isStaff = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
   const [scenarios, setScenarios] = useState([]);
+  const [departments, setDepartments] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeScenario, setActiveScenario] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    title: '',
+    description: '',
+    callType: 'Inbound Support',
+    departmentId: '',
+    durationSeconds: 180,
+    transcriptText: 'Agent (00:02): Thank you for calling Support, this call may be recorded. How can I help?',
+    criterion: 'Agent stated greeting and recording disclosure',
+    expectedPass: true,
+  });
   const [responses, setResponses] = useState({});
   const [notes, setNotes] = useState('');
   const [playing, setPlaying] = useState(false);
@@ -27,13 +39,47 @@ export function CallAuditsPage() {
   const load = async () => {
     setLoading(true);
     try {
-      const [sRes, subRes] = await Promise.all([api.get('/call-audits/scenarios'), api.get('/call-audits/submissions')]);
+      const [sRes, subRes, dRes] = await Promise.all([
+        api.get('/call-audits/scenarios'),
+        api.get('/call-audits/submissions'),
+        api.get('/departments'),
+      ]);
       setScenarios(sRes.data);
       setSubmissions(subRes.data);
+      setDepartments(dRes.data);
       if (sRes.data.length > 0 && !activeScenario) setActiveScenario(sRes.data[0]);
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleCreateScenario = async (e) => {
+    e.preventDefault();
+    const res = await api.post('/call-audits/scenarios', {
+      title: createForm.title,
+      description: createForm.description,
+      callType: createForm.callType,
+      departmentId: createForm.departmentId || departments[0]?.id,
+      durationSeconds: Number(createForm.durationSeconds),
+      transcript: createForm.transcriptText.split('\n').filter(Boolean).map((line, i) => ({
+        speaker: i % 2 === 0 ? 'Agent' : 'Customer',
+        timestamp: `00:${String(i * 12 + 2).padStart(2, '0')}`,
+        text: line,
+      })),
+      checklistItems: [
+        {
+          id: 'c1',
+          criterion: createForm.criterion,
+          category: 'Process Compliance',
+          weight: 100,
+          expectedPass: Boolean(createForm.expectedPass),
+        },
+      ],
+    });
+    toast('Call audit scenario created');
+    setShowCreate(false);
+    setActiveScenario(res.data);
+    load();
   };
 
   useEffect(() => {
@@ -81,10 +127,52 @@ export function CallAuditsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900">Recorded Call Audit Practice</h1>
-        <p className="text-xs text-slate-500">Review recorded call transcripts, evaluate QA compliance checklists, and inspect score breakdowns.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900">Recorded Call Audit Practice</h1>
+          <p className="text-xs text-slate-500">Review recorded call transcripts, evaluate QA compliance checklists, and inspect score breakdowns.</p>
+        </div>
+        {isStaff && (
+          <button
+            onClick={() => setShowCreate((s) => !s)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            New Call Audit
+          </button>
+        )}
       </div>
+
+      {showCreate && isStaff && (
+        <form onSubmit={handleCreateScenario} className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input required placeholder="Scenario Title" value={createForm.title} onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <input required placeholder="Call Type (e.g. Inbound Support)" value={createForm.callType} onChange={(e) => setCreateForm({ ...createForm, callType: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <select required value={createForm.departmentId || departments[0]?.id || ''} onChange={(e) => setCreateForm({ ...createForm, departmentId: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
+              {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </div>
+          <input required placeholder="Description" value={createForm.description} onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+          <textarea required rows={3} placeholder="Call transcript lines (one line per turn)" value={createForm.transcriptText} onChange={(e) => setCreateForm({ ...createForm, transcriptText: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input required placeholder="QA Criterion" value={createForm.criterion} onChange={(e) => setCreateForm({ ...createForm, criterion: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <select value={String(createForm.expectedPass)} onChange={(e) => setCreateForm({ ...createForm, expectedPass: e.target.value === 'true' })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
+              <option value="true">Expert Answer: Pass</option>
+              <option value="false">Expert Answer: Fail</option>
+            </select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+            <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Save Scenario</button>
+          </div>
+        </form>
+      )}
+
+      {!activeScenario && (
+        <div className="bg-white border border-slate-200 rounded-lg p-8 text-center text-xs text-slate-500">
+          No call audit scenarios created yet. {isStaff ? 'Click "New Call Audit" above to create one.' : 'Check back once your manager adds scenarios.'}
+        </div>
+      )}
 
       {activeScenario && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
