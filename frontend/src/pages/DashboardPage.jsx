@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts';
 import { Users, CheckCircle2, Clock, AlertTriangle, BookOpen, Award } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -123,6 +123,7 @@ export function DashboardPage() {
                 <XAxis dataKey="department" tick={{ fontSize: 12, fill: '#475569' }} />
                 <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: '#64748b' }} />
                 <Tooltip />
+                <Legend wrapperStyle={{ fontSize: '12px' }} />
                 <Bar dataKey="avgScore" name="Avg Final Score %" fill="#4f46e5" radius={[4, 4, 0, 0]} />
                 <Bar dataKey="passRate" name="Pass Rate %" fill="#0d9488" radius={[4, 4, 0, 0]} />
               </BarChart>
