@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, UserCheck, Building2, Download } from 'lucide-react';
+import { Plus, Search, UserCheck, Building2, Download, Eye, EyeOff } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -34,6 +34,7 @@ export function EmployeesPage() {
   const [pagination, setPagination] = useState({ total: 0, totalPages: 1 });
 
   const [showCreate, setShowCreate] = useState(false);
+  const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [createForm, setCreateForm] = useState({
     employeeCode: '',
     fullName: '',
@@ -194,7 +195,17 @@ export function EmployeesPage() {
             <input required placeholder="Employee Code (e.g. AE-010)" value={createForm.employeeCode} onChange={(e) => setCreateForm({ ...createForm, employeeCode: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <input required placeholder="Full Name" value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <input required type="email" placeholder="Work Email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
-            <input required type="password" placeholder="Initial Password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <div className="relative">
+              <input required type={showInitialPassword ? 'text' : 'password'} placeholder="Initial Password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} className="w-full pl-3 pr-8 py-1.5 text-xs border border-slate-300 rounded-md" />
+              <button
+                type="button"
+                onClick={() => setShowInitialPassword((s) => !s)}
+                aria-label={showInitialPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-700"
+              >
+                {showInitialPassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+              </button>
+            </div>
             <select value={createForm.role} onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
               <option value="TRAINEE">Trainee</option>
               <option value="TRAINER_MANAGER">Trainer / Manager</option>
