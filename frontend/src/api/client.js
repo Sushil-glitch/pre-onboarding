@@ -4,9 +4,16 @@ const API_URL =
   import.meta.env.VITE_API_URL ||
   (import.meta.env.PROD ? 'https://pre-onboarding.onrender.com/api/v1' : 'http://localhost:5000/api/v1');
 
+const HEALTH_URL = API_URL.replace(/\/api\/v1\/?$/, '/api/health');
+
+export function wakeUpBackend() {
+  fetch(HEALTH_URL, { mode: 'cors' }).catch(() => {});
+}
+
 const http = axios.create({
   baseURL: API_URL,
   withCredentials: true,
+  timeout: 35000,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -26,12 +33,19 @@ http.interceptors.response.use(
     const original = error.config;
     const status = error.response?.status;
 
+    // Auto-retry once on cold-start network/timeout error for login
+    if (!status && original && !original._networkRetry && original.url?.includes('/auth/login')) {
+      original._networkRetry = true;
+      await new Promise((r) => setTimeout(r, 2000));
+      return http(original);
+    }
+
     if (status === 401 && !original._retry && !original.url?.includes('/auth/login') && !original.url?.includes('/auth/refresh')) {
       original._retry = true;
       try {
         if (!refreshingPromise) {
           refreshingPromise = axios
-            .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true })
+            .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true, timeout: 20000 })
             .then((res) => res.data?.data?.token)
             .finally(() => {
               refreshingPromise = null;
@@ -49,7 +63,12 @@ http.interceptors.response.use(
       }
     }
 
-    const message = error.response?.data?.message || error.message || 'Request failed';
+    const message =
+      error.response?.data?.message ||
+      (error.code === 'ERR_NETWORK'
+        ? 'Unable to reach the server. Please wait a few seconds for the server to wake up and try again.'
+        : error.message) ||
+      'Request failed';
     const err = new Error(message);
     err.status = status;
     err.details = error.response?.data?.details || null;

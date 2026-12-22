@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const env = require('../config/env');
 
 const loginLimiter = rateLimit({

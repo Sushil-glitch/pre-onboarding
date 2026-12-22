@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
@@ -7,7 +8,6 @@ import {
   Briefcase,
   ClipboardCheck,
   MessageSquare,
-  Award,
   BarChart3,
   CheckCircle2,
   ShieldCheck,
@@ -15,6 +15,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
+import { wakeUpBackend } from '../api/client';
 
 const fadeUp = {
   initial: { opacity: 0, y: 14 },
@@ -50,6 +51,10 @@ const BENEFITS = [
 export function HomePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    wakeUpBackend();
+  }, []);
 
   const handleSignInClick = () => {
     if (user) {

@@ -60,12 +60,21 @@ const swaggerSpec = {
 };
 
 const app = express();
+app.set('trust proxy', 1);
 
-const allowedOrigins = env.corsOrigin.split(',').map((o) => o.trim());
+const allowedOrigins = Array.from(
+  new Set([
+    ...env.corsOrigin.split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean),
+    'http://localhost:5173',
+    'https://ae-preonboarding.vercel.app',
+  ])
+);
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+      const normalized = origin ? origin.replace(/\/+$/, '') : '';
+      if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(normalized)) {
         return callback(null, true);
       }
       return callback(new Error('Not allowed by CORS'));
