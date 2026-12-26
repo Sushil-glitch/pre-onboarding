@@ -189,6 +189,7 @@ export function ModulesPage() {
         </form>
       )}
 
+      {canEdit && (
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -219,6 +220,7 @@ export function ModulesPage() {
           );
         })}
       </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="space-y-2 max-h-[68vh] overflow-y-auto pr-1">

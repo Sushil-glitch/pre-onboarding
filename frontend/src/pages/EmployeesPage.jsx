@@ -330,6 +330,7 @@ export function EmployeesPage() {
               <option value="SOFTWARE_TESTER">Software Tester</option>
               <option value="DATA_ANALYST">Data Analyst</option>
               <option value="AI_ML_DEVELOPER">AI/ML Developer</option>
+              <option value="AI_AUTOMATION_ENGINEER">AI Automation Engineer</option>
               <option value="DEVOPS_ENGINEER">DevOps Engineer</option>
               <option value="OTHER">Other</option>
             </select>

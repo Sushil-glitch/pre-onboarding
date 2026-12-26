@@ -26,7 +26,8 @@ async function seedTechnologyData({ creatorId }) {
     { toolName: 'MongoDB', description: 'Document database option for specific projects.', officialUrl: 'https://www.mongodb.com/', specializations: ['BACKEND_DEVELOPER', 'FULL_STACK_DEVELOPER'], isRequired: false, orderIndex: 7 },
     { toolName: 'Figma', description: 'Collaborative UI/UX design and prototyping platform.', officialUrl: 'https://www.figma.com/', specializations: ['UI_UX_DESIGNER', 'FRONTEND_DEVELOPER'], isRequired: true, orderIndex: 8 },
     { toolName: 'Docker', description: 'Containerization tool for consistent local environments.', officialUrl: 'https://www.docker.com/', specializations: ['DEVOPS_ENGINEER', 'BACKEND_DEVELOPER'], isRequired: false, orderIndex: 9 },
-    { toolName: 'Python', description: 'Runtime for data analytics, scripting, and AI/ML workflows.', officialUrl: 'https://www.python.org/', specializations: ['DATA_ANALYST', 'AI_ML_DEVELOPER'], isRequired: true, orderIndex: 10 },
+    { toolName: 'Python', description: 'Runtime for data analytics, scripting, and AI/ML workflows.', officialUrl: 'https://www.python.org/', specializations: ['DATA_ANALYST', 'AI_ML_DEVELOPER', 'AI_AUTOMATION_ENGINEER'], isRequired: true, orderIndex: 10 },
+    { toolName: 'n8n / Automation Workflows', description: 'Workflow automation, webhooks, and LLM agent orchestration platform.', officialUrl: 'https://n8n.io/', specializations: ['AI_AUTOMATION_ENGINEER'], isRequired: true, orderIndex: 13 },
     { toolName: 'Vercel', description: 'Frontend deployment platform (do not store secrets in repo).', officialUrl: 'https://vercel.com/', specializations: ['FRONTEND_DEVELOPER', 'FULL_STACK_DEVELOPER', 'DEVOPS_ENGINEER'], isRequired: false, orderIndex: 11 },
     { toolName: 'Render', description: 'Backend and service hosting platform.', officialUrl: 'https://render.com/', specializations: ['BACKEND_DEVELOPER', 'FULL_STACK_DEVELOPER', 'DEVOPS_ENGINEER'], isRequired: false, orderIndex: 12 },
   ];
@@ -83,6 +84,7 @@ async function seedTechnologyData({ creatorId }) {
     { title: 'QA: Test Sample App & Bug Report', specialization: 'SOFTWARE_TESTER', description: 'Test a sample application and prepare a bug report.', requirements: 'Test cases, severity classifications, reproduction steps, and evidence screenshots.' },
     { title: 'Data: Sample Dataset Dashboard', specialization: 'DATA_ANALYST', description: 'Analyse a sample dataset and develop a dashboard.', requirements: 'Data cleaning summary, KPI metrics, charts, and actionable findings.' },
     { title: 'AI/ML: Basic Prediction Model', specialization: 'AI_ML_DEVELOPER', description: 'Build and evaluate a basic prediction model.', requirements: 'Notebook/repo, train-test split, evaluation metrics, and short findings summary.' },
+    { title: 'AI Automation: End-to-End Lead & Notification Workflow', specialization: 'AI_AUTOMATION_ENGINEER', description: 'Design an automated webhook-to-LLM workflow with retry logic and audit logging.', requirements: 'Architecture diagram, working automation export/repo, error handling, prompt guardrails, and demo walkthrough.' },
     { title: 'DevOps: Deploy Frontend & Backend App', specialization: 'DEVOPS_ENGINEER', description: 'Deploy a sample frontend and backend application.', requirements: 'Environment setup, health checks, build pipeline, and deployment documentation.' },
   ];
 

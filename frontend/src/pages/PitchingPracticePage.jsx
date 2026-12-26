@@ -96,6 +96,8 @@ export function PitchingPracticePage() {
   const audioChunksRef = useRef([]);
   const recognitionRef = useRef(null);
   const timerRef = useRef(null);
+  const transcriptRef = useRef([]);
+  const callSecondsRef = useRef(0);
 
   // Tab 2: Dummy Leads & Workbook Sandbox
   const [leads, setLeads] = useState([]);
@@ -113,8 +115,8 @@ export function PitchingPracticePage() {
   const [uploadingShot, setUploadingShot] = useState(false);
   const [savingWb, setSavingWb] = useState(false);
 
-  const loadAll = async () => {
-    setLoading(true);
+  const loadAll = async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     try {
       const [sRes, aRes, eRes, lRes, wRes] = await Promise.all([
         api.get('/pitching/scenarios'),
@@ -135,15 +137,15 @@ export function PitchingPracticePage() {
         setActiveScenario(firstForBrand);
       }
     } catch (err) {
-      toast(err.message || 'Failed to load Pitching Practice data', 'error');
+      if (!silent) toast(err.message || 'Failed to load Pitching Practice data', 'error');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadAll();
-    const onSync = () => loadAll();
+    const onSync = () => loadAll({ silent: true });
     window.addEventListener('app:sync', onSync);
     return () => {
       window.removeEventListener('app:sync', onSync);
@@ -151,6 +153,14 @@ export function PitchingPracticePage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    transcriptRef.current = transcript;
+  }, [transcript]);
+
+  useEffect(() => {
+    callSecondsRef.current = callSeconds;
+  }, [callSeconds]);
 
   const brandScenarios = useMemo(
     () => scenarios.filter((s) => s.brand === selectedBrand),
@@ -199,8 +209,10 @@ export function PitchingPracticePage() {
     setSopModalOpen(false);
     setLastAttempt(null);
     setCallSeconds(0);
+    callSecondsRef.current = 0;
     audioChunksRef.current = [];
     const opening = [{ speaker: 'client', text: activeScenario.openingLine, timestampSec: 0 }];
+    transcriptRef.current = opening;
     setTranscript(opening);
     setCallActive(true);
     speakLine(activeScenario.openingLine, activeScenario);
@@ -257,17 +269,25 @@ export function PitchingPracticePage() {
       recognitionRef.current = null;
       toast('Could not capture speech. Try speaking again or type your response.', 'error');
     };
-    recognitionRef.current = rec;
-    rec.start();
-    toast('Listening... speak your response now.');
+    try {
+      recognitionRef.current = rec;
+      rec.start();
+      toast('Listening... speak your response now.');
+    } catch {
+      recognitionRef.current = null;
+      toast('Microphone recognition is already active or unavailable. Try typing below.', 'error');
+    }
   };
 
   const sendTraineeTurn = async (messageText) => {
     const clean = String(messageText || '').trim();
     if (!clean || !activeScenario || awaitingReply) return;
 
-    const traineeEntry = { speaker: 'trainee', text: clean, timestampSec: callSeconds };
-    const nextTranscript = [...transcript, traineeEntry];
+    const currentTranscript = transcriptRef.current || [];
+    const currentSec = callSecondsRef.current || 0;
+    const traineeEntry = { speaker: 'trainee', text: clean, timestampSec: currentSec };
+    const nextTranscript = [...currentTranscript, traineeEntry];
+    transcriptRef.current = nextTranscript;
     setTranscript(nextTranscript);
     setTypedInput('');
     setAwaitingReply(true);
@@ -279,8 +299,12 @@ export function PitchingPracticePage() {
         traineeMessage: clean,
       });
       const replyText = res.data?.reply || 'Understood. Could you tell me more?';
-      const clientEntry = { speaker: 'client', text: replyText, timestampSec: callSeconds + 1 };
-      setTranscript((prev) => [...prev, clientEntry]);
+      const clientEntry = { speaker: 'client', text: replyText, timestampSec: callSecondsRef.current + 1 };
+      setTranscript((prev) => {
+        const updated = [...prev, clientEntry];
+        transcriptRef.current = updated;
+        return updated;
+      });
       speakLine(replyText, activeScenario);
     } catch (err) {
       toast(err.message || 'Failed to get AI client reply', 'error');
@@ -292,8 +316,9 @@ export function PitchingPracticePage() {
   const endCallAndScore = async () => {
     if (!activeScenario || savingAttempt) return;
     setSavingAttempt(true);
-    const recordedSeconds = callSeconds;
-    const finalTranscript = transcript.length > 0 ? transcript : [{ speaker: 'client', text: activeScenario.openingLine, timestampSec: 0 }];
+    const recordedSeconds = callSecondsRef.current || callSeconds;
+    const latestTranscript = transcriptRef.current?.length ? transcriptRef.current : transcript;
+    const finalTranscript = latestTranscript.length > 0 ? latestTranscript : [{ speaker: 'client', text: activeScenario.openingLine, timestampSec: 0 }];
 
     // Stop recorder cleanly & gather blob if recorded
     let audioBlob = null;
@@ -318,12 +343,16 @@ export function PitchingPracticePage() {
     try {
       let uploadedAudioUrl = null;
       if (audioBlob && audioBlob.size > 1000) {
-        const fd = new FormData();
-        fd.append('file', audioBlob, `pitch-${Date.now()}.webm`);
-        const upRes = await api.post('/pitching/upload', fd, {
-          headers: { 'Content-Type': 'multipart/form-data' },
-        });
-        uploadedAudioUrl = upRes.data?.url || null;
+        try {
+          const fd = new FormData();
+          fd.append('file', audioBlob, `pitch-${Date.now()}.webm`);
+          const upRes = await api.post('/pitching/upload', fd, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+          });
+          uploadedAudioUrl = upRes.data?.url || null;
+        } catch {
+          toast('Audio upload skipped — scoring your call transcript instead.', 'error');
+        }
       }
 
       const res = await api.post('/pitching/attempts', {
