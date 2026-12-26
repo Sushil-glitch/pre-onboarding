@@ -1,5 +1,6 @@
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
+const { seedTechnologyData } = require('./seedTech');
 
 const prisma = new PrismaClient();
 
@@ -40,7 +41,7 @@ async function seedCore({ resetPasswords = false } = {}) {
 
   // 3. Core Role Accounts
   const superAdminHash = await bcrypt.hash('superadmin@123', 10);
-  await prisma.user.upsert({
+  const superAdmin = await prisma.user.upsert({
     where: { email: 'superadmin.ae@gmail.com' },
     update: resetPasswords ? { passwordHash: superAdminHash, accountStatus: 'ACTIVE', role: 'SUPER_ADMIN' } : {},
     create: {
@@ -118,6 +119,7 @@ async function seedCore({ resetPasswords = false } = {}) {
     },
   });
 
+  await seedTechnologyData({ creatorId: superAdmin.id });
   console.log('Clean seed completed.');
 }
 

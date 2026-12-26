@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, UserCheck, Building2, Download, Eye, EyeOff, Pencil, Trash2, FileText } from 'lucide-react';
+import { Plus, Search, UserCheck, Building2, Download, Eye, EyeOff, Pencil, Trash2, FileText, Award } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -41,9 +41,12 @@ export function EmployeesPage() {
     employeeCode: '',
     fullName: '',
     email: '',
-    password: 'Password@123',
+    password: '',
+    sendInvite: true,
     role: 'TRAINEE',
     departmentId: '',
+    specialization: '',
+    reportingManager: '',
   });
   const [formError, setFormError] = useState('');
 
@@ -99,10 +102,31 @@ export function EmployeesPage() {
     e.preventDefault();
     setFormError('');
     try {
-      await api.post('/users', { ...createForm, departmentId: createForm.departmentId || null });
-      toast('Employee created successfully');
+      const payload = {
+        ...createForm,
+        departmentId: createForm.departmentId || null,
+        specialization: createForm.specialization || null,
+        reportingManager: createForm.reportingManager || null,
+        ...(createForm.sendInvite ? { password: undefined } : {}),
+      };
+      const res = await api.post('/users', payload);
+      if (res.inviteToken) {
+        toast(`Employee invited! One-time invite token: ${res.inviteToken}`);
+      } else {
+        toast('Employee created successfully');
+      }
       setShowCreate(false);
-      setCreateForm({ employeeCode: '', fullName: '', email: '', password: 'Password@123', role: 'TRAINEE', departmentId: '' });
+      setCreateForm({
+        employeeCode: '',
+        fullName: '',
+        email: '',
+        password: '',
+        sendInvite: true,
+        role: 'TRAINEE',
+        departmentId: '',
+        specialization: '',
+        reportingManager: '',
+      });
       load(1);
     } catch (err) {
       setFormError(err.message);
@@ -183,6 +207,15 @@ export function EmployeesPage() {
       load(page);
     } catch (err) {
       toast(err.message || 'Failed to update employee', 'error');
+    }
+  };
+
+  const handleIssueCertificate = async (u) => {
+    try {
+      const res = await api.post(`/tech/certificates/issue/${u.id}`, {});
+      toast(`Certificate issued: ${res.data.certificateCode}`);
+    } catch (err) {
+      toast(err.message || 'Failed to issue certificate', 'error');
     }
   };
 
@@ -267,7 +300,7 @@ export function EmployeesPage() {
             <input required placeholder="Full Name" value={createForm.fullName} onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <input required type="email" placeholder="Work Email" value={createForm.email} onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <div className="relative">
-              <input required type={showInitialPassword ? 'text' : 'password'} placeholder="Initial Password" value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} className="w-full pl-3 pr-8 py-1.5 text-xs border border-slate-300 rounded-md" />
+              <input required={!createForm.sendInvite} disabled={createForm.sendInvite} type={showInitialPassword ? 'text' : 'password'} placeholder={createForm.sendInvite ? 'Set by employee via invite' : 'Initial Password'} value={createForm.password} onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })} className="w-full pl-3 pr-8 py-1.5 text-xs border border-slate-300 rounded-md disabled:bg-slate-50" />
               <button
                 type="button"
                 onClick={() => setShowInitialPassword((s) => !s)}
@@ -287,6 +320,23 @@ export function EmployeesPage() {
               <option value="">Select Department</option>
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
+            <select value={createForm.specialization} onChange={(e) => setCreateForm({ ...createForm, specialization: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
+              <option value="">Specialization (Tech only)</option>
+              <option value="FRONTEND_DEVELOPER">Frontend Developer</option>
+              <option value="BACKEND_DEVELOPER">Backend Developer</option>
+              <option value="FULL_STACK_DEVELOPER">Full Stack Developer</option>
+              <option value="UI_UX_DESIGNER">UI/UX Designer</option>
+              <option value="SOFTWARE_TESTER">Software Tester</option>
+              <option value="DATA_ANALYST">Data Analyst</option>
+              <option value="AI_ML_DEVELOPER">AI/ML Developer</option>
+              <option value="DEVOPS_ENGINEER">DevOps Engineer</option>
+              <option value="OTHER">Other</option>
+            </select>
+            <input placeholder="Reporting Manager (optional)" value={createForm.reportingManager} onChange={(e) => setCreateForm({ ...createForm, reportingManager: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <label className="inline-flex items-center gap-2 text-xs text-slate-700 px-1">
+              <input type="checkbox" checked={createForm.sendInvite} onChange={(e) => setCreateForm({ ...createForm, sendInvite: e.target.checked })} className="accent-teal-600" />
+              Send secure invite token (recommended)
+            </label>
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
@@ -376,6 +426,15 @@ export function EmployeesPage() {
                           >
                             <UserCheck className="h-3 w-3" />
                             {canManage ? 'Approval' : 'Review Status'}
+                          </button>
+                        )}
+                        {canManage && u.onboardingStatus === 'ONBOARDING_APPROVED' && u.role === 'TRAINEE' && (
+                          <button
+                            onClick={() => handleIssueCertificate(u)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800"
+                          >
+                            <Award className="h-3 w-3" />
+                            Certificate
                           </button>
                         )}
                         {user.role === 'SUPER_ADMIN' && u.id !== user.id && (
@@ -489,7 +548,9 @@ export function EmployeesPage() {
                   <label className="block text-xs font-medium text-slate-700 mb-1">Account Status</label>
                   <select value={editForm.accountStatus} onChange={(e) => setEditForm({ ...editForm, accountStatus: e.target.value })} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
                     <option value="ACTIVE">Active</option>
+                    <option value="INVITED">Invited</option>
                     <option value="INACTIVE">Inactive</option>
+                    <option value="SUSPENDED">Suspended</option>
                   </select>
                 </div>
               </div>

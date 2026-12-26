@@ -28,6 +28,8 @@ const authenticate = asyncHandler(async (req, res, next) => {
       accountStatus: true,
       mustChangePassword: true,
       departmentId: true,
+      specialization: true,
+      reportingManager: true,
       trainerId: true,
       onboardingStatus: true,
       department: { select: { id: true, name: true, code: true } },
@@ -37,6 +39,12 @@ const authenticate = asyncHandler(async (req, res, next) => {
   if (!user) throw new AppError('User account not found', 401);
   if (user.accountStatus === 'INACTIVE') {
     throw new AppError('Account is deactivated', 403);
+  }
+  if (user.accountStatus === 'SUSPENDED') {
+    throw new AppError('Account is suspended. Contact your administrator.', 403);
+  }
+  if (user.accountStatus === 'INVITED') {
+    throw new AppError('Please accept your invitation and set your password first.', 403);
   }
 
   req.user = user;
@@ -51,4 +59,24 @@ const authorize = (...allowedRoles) => (req, res, next) => {
   next();
 };
 
-module.exports = { authenticate, authorize };
+const authorizeDepartment = (...allowedCodes) => (req, res, next) => {
+  if (!req.user) return next(new AppError('Authentication required', 401));
+  if (['SUPER_ADMIN', 'HR'].includes(req.user.role)) return next();
+  const code = req.user.department?.code;
+  if (!code || !allowedCodes.includes(code)) {
+    return next(new AppError('Access restricted to authorized department members', 403));
+  }
+  next();
+};
+
+const authorizeResourceOwnership = (getOwnerId) => (req, res, next) => {
+  if (!req.user) return next(new AppError('Authentication required', 401));
+  if (['SUPER_ADMIN', 'HR'].includes(req.user.role)) return next();
+  const ownerId = getOwnerId(req);
+  if (req.user.role === 'TRAINEE' && ownerId && ownerId !== req.user.id) {
+    return next(new AppError('Access denied: you can only access your own records', 403));
+  }
+  next();
+};
+
+module.exports = { authenticate, authorize, authorizeDepartment, authorizeResourceOwnership };

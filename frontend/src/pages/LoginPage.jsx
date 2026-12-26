@@ -123,7 +123,20 @@ export function LoginPage() {
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex justify-between items-center">
+            <button
+              type="button"
+              onClick={() => {
+                setForgotOpen(true);
+                setForgotEmail(email);
+                setForgotMsg('');
+                setForgotErr('');
+                setForgotStep('invite');
+              }}
+              className="text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              Have an invite token?
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -158,7 +171,11 @@ export function LoginPage() {
           <div className="bg-white border border-slate-200 rounded-lg p-5 w-full max-w-md space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">
-                {forgotStep === 'request' ? 'Request Password Reset' : 'Enter Reset Token'}
+                {forgotStep === 'request'
+                  ? 'Request Password Reset'
+                  : forgotStep === 'invite'
+                  ? 'Accept Invitation & Set Password'
+                  : 'Enter Reset Token'}
               </h2>
               <button type="button" onClick={() => setForgotOpen(false)} className="text-xs text-slate-500 hover:text-slate-900">
                 Close
@@ -200,6 +217,50 @@ export function LoginPage() {
                   </button>
                   <button type="submit" disabled={forgotBusy} className="px-3 py-1.5 text-xs bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50">
                     {forgotBusy ? 'Sending...' : 'Request Reset'}
+                  </button>
+                </div>
+              </form>
+            ) : forgotStep === 'invite' ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setForgotErr('');
+                  setForgotMsg('');
+                  setForgotBusy(true);
+                  try {
+                    const res = await api.post('/auth/accept-invite', { token: resetToken, password: resetPassword });
+                    setForgotMsg(res.message || 'Account activated! You can now sign in.');
+                  } catch (err) {
+                    setForgotErr(err.message || 'Invalid or expired invite token');
+                  } finally {
+                    setForgotBusy(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <input
+                  required
+                  minLength={10}
+                  placeholder="Invitation Token"
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Create Password (min 6 chars)"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+                <div className="flex justify-between items-center">
+                  <button type="button" onClick={() => setForgotStep('request')} className="text-xs text-slate-500 hover:text-slate-900">
+                    Back
+                  </button>
+                  <button type="submit" disabled={forgotBusy} className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700 disabled:opacity-50">
+                    {forgotBusy ? 'Activating...' : 'Activate Account'}
                   </button>
                 </div>
               </form>

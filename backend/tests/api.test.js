@@ -373,4 +373,126 @@ describe('OnboardPro Full Module-by-Module Integration Tests', () => {
       await prisma.notification.deleteMany({ where: { userId: ids.hr } }).catch(() => {});
     }
   });
+
+  it('Technology Dept: invite flow, profile, setup checklist, assignment review, support ticket, and certificate', async () => {
+    const techDept = await prisma.department.findUnique({ where: { code: 'TECHNOLOGY' } });
+    assert.ok(techDept, 'TECHNOLOGY department must be seeded');
+
+    // 1. Admin invites a Technology employee
+    const inviteRes = await request(app)
+      .post('/api/v1/users')
+      .set('Authorization', `Bearer ${tokens.hr}`)
+      .send({
+        employeeCode: 'TECH-TEST-01',
+        fullName: 'Test Tech Employee',
+        email: 'tech.test@example.com',
+        sendInvite: true,
+        role: 'TRAINEE',
+        departmentId: techDept.id,
+        specialization: 'FULL_STACK_DEVELOPER',
+      });
+    assert.equal(inviteRes.status, 201);
+    assert.equal(inviteRes.body.data.accountStatus, 'INVITED');
+    assert.ok(inviteRes.body.inviteToken);
+    const techUserId = inviteRes.body.data.id;
+
+    try {
+      // 2. INVITED account cannot log in before accepting invite
+      const blockedLogin = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'tech.test@example.com', password: 'AnyPassword@123' });
+      assert.equal(blockedLogin.status, 403);
+
+      // 3. Employee accepts invite and sets password
+      const acceptRes = await request(app)
+        .post('/api/v1/auth/accept-invite')
+        .send({ token: inviteRes.body.inviteToken, password: 'TechPassword@123' });
+      assert.equal(acceptRes.status, 200);
+
+      // 4. Login as activated Tech employee
+      const techLogin = await request(app)
+        .post('/api/v1/auth/login')
+        .send({ email: 'tech.test@example.com', password: 'TechPassword@123' });
+      assert.equal(techLogin.status, 200);
+      const techToken = techLogin.body.data.token;
+
+      // 5. Save technical profile
+      const profRes = await request(app)
+        .put('/api/v1/tech/technical-profiles/me')
+        .set('Authorization', `Bearer ${techToken}`)
+        .send({
+          qualification: 'B.Tech',
+          institution: 'Test University',
+          branch: 'CS',
+          graduationYear: 2025,
+          programmingLanguages: ['JavaScript', 'SQL'],
+          skills: [{ name: 'React', level: 'Intermediate' }],
+          githubUrl: 'https://github.com/example/tech-test',
+        });
+      assert.equal(profRes.status, 200);
+      assert.ok(profRes.body.data.completionPercent > 0);
+
+      // 6. Setup checklist progress
+      const setupList = await request(app).get('/api/v1/tech/setup-checklists').set('Authorization', `Bearer ${techToken}`);
+      assert.equal(setupList.status, 200);
+      assert.ok(setupList.body.data.length > 0);
+      const firstTool = setupList.body.data[0];
+      const progRes = await request(app)
+        .patch(`/api/v1/tech/setup-checklists/${firstTool.id}/progress`)
+        .set('Authorization', `Bearer ${techToken}`)
+        .send({ status: 'COMPLETED' });
+      assert.equal(progRes.status, 200);
+
+      // 7. Practical assignment submit & HR/Lead review
+      const assignList = await request(app).get('/api/v1/tech/assignments').set('Authorization', `Bearer ${techToken}`);
+      assert.equal(assignList.status, 200);
+      assert.ok(assignList.body.data.length > 0);
+      const firstAssign = assignList.body.data[0];
+      const subRes = await request(app)
+        .post(`/api/v1/tech/assignments/${firstAssign.id}/submit`)
+        .set('Authorization', `Bearer ${techToken}`)
+        .send({ githubUrl: 'https://github.com/example/repo', comments: 'Initial submission' });
+      assert.equal(subRes.status, 201);
+
+      const revRes = await request(app)
+        .patch(`/api/v1/tech/assignments/submissions/${subRes.body.data.id}/review`)
+        .set('Authorization', `Bearer ${tokens.hr}`)
+        .send({ status: 'APPROVED', marks: 92, feedback: 'Clean implementation.' });
+      assert.equal(revRes.status, 200);
+      assert.equal(revRes.body.data.status, 'APPROVED');
+
+      // 8. Support ticket creation & reply
+      const tktRes = await request(app)
+        .post('/api/v1/tech/support-tickets')
+        .set('Authorization', `Bearer ${techToken}`)
+        .send({ subject: 'Need repo access', category: 'GitHub access', priority: 'MEDIUM', description: 'Please add me to training repo.' });
+      assert.equal(tktRes.status, 201);
+
+      // 9. Certificate locked before approval, issued after approval
+      const earlyCert = await request(app)
+        .post(`/api/v1/tech/certificates/issue/${techUserId}`)
+        .set('Authorization', `Bearer ${tokens.hr}`);
+      assert.equal(earlyCert.status, 400);
+
+      const approveRes = await request(app)
+        .patch(`/api/v1/users/${techUserId}/onboarding`)
+        .set('Authorization', `Bearer ${tokens.hr}`)
+        .send({ onboardingStatus: 'ONBOARDING_APPROVED', onboardingNotes: 'Completed all checks' });
+      assert.equal(approveRes.status, 200);
+
+      const certRes = await request(app)
+        .post(`/api/v1/tech/certificates/issue/${techUserId}`)
+        .set('Authorization', `Bearer ${tokens.hr}`);
+      assert.equal(certRes.status, 201);
+      assert.ok(certRes.body.data.certificateCode.startsWith('AE-CERT-'));
+
+      // 10. Tech dashboard returns real aggregated metrics
+      const techDash = await request(app).get('/api/v1/tech/tech-dashboard').set('Authorization', `Bearer ${techToken}`);
+      assert.equal(techDash.status, 200);
+      assert.equal(techDash.body.data.hasCertificate, true);
+      assert.ok(techDash.body.data.overallProgress > 0);
+    } finally {
+      await prisma.user.delete({ where: { id: techUserId } }).catch(() => {});
+    }
+  });
 });

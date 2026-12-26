@@ -1,11 +1,12 @@
 const express = require('express');
+const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const { z } = require('zod');
 const prisma = require('../config/prisma');
 const validate = require('../middleware/validate');
 const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
-const { createNotification } = require('../utils/notifications');
+const { createNotification, sendEmail } = require('../utils/notifications');
 const { logActivity, recordStatusChange } = require('../utils/audit');
 
 const router = express.Router();
@@ -22,16 +23,32 @@ const ONBOARDING_STATUSES = [
   'REJECTED',
 ];
 
+const SPECIALIZATIONS = [
+  'FRONTEND_DEVELOPER',
+  'BACKEND_DEVELOPER',
+  'FULL_STACK_DEVELOPER',
+  'UI_UX_DESIGNER',
+  'SOFTWARE_TESTER',
+  'DATA_ANALYST',
+  'AI_ML_DEVELOPER',
+  'DEVOPS_ENGINEER',
+  'OTHER',
+];
+
 const createUserSchema = z.object({
   employeeCode: z.string().min(2).max(30),
   fullName: z.string().min(2).max(120),
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z.string().min(6).optional(),
+  sendInvite: z.boolean().optional(),
   role: z.enum(['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE']).default('TRAINEE'),
   mustChangePassword: z.boolean().default(true),
   phone: z.string().max(30).optional().nullable(),
   joiningDate: z.string().optional().nullable(),
+  onboardingStartDate: z.string().optional().nullable(),
   trainingDeadline: z.string().optional().nullable(),
+  specialization: z.enum(SPECIALIZATIONS).optional().nullable(),
+  reportingManager: z.string().max(120).optional().nullable(),
   departmentId: z.string().optional().nullable(),
   trainerId: z.string().optional().nullable(),
 });
@@ -40,9 +57,12 @@ const updateUserSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
   phone: z.string().max(30).optional().nullable(),
   role: z.enum(['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE']).optional(),
-  accountStatus: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+  accountStatus: z.enum(['INVITED', 'ACTIVE', 'INACTIVE', 'SUSPENDED']).optional(),
   departmentId: z.string().optional().nullable(),
+  specialization: z.enum(SPECIALIZATIONS).optional().nullable(),
+  reportingManager: z.string().max(120).optional().nullable(),
   trainerId: z.string().optional().nullable(),
+  onboardingStartDate: z.string().optional().nullable(),
   trainingDeadline: z.string().optional().nullable(),
 });
 
@@ -66,7 +86,11 @@ const safeUserSelect = {
   mustChangePassword: true,
   phone: true,
   joiningDate: true,
+  onboardingStartDate: true,
   trainingDeadline: true,
+  specialization: true,
+  reportingManager: true,
+  lastActivityAt: true,
   departmentId: true,
   department: { select: { id: true, name: true, code: true } },
   trainerId: true,
@@ -86,7 +110,7 @@ router.get(
   '/',
   authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   asyncHandler(async (req, res) => {
-    const { role, departmentId, accountStatus, onboardingStatus, search, page = 1, limit = 50 } = req.query;
+    const { role, departmentId, specialization, accountStatus, onboardingStatus, search, page = 1, limit = 50 } = req.query;
     const where = {};
 
     if (req.user.role === 'TRAINER_MANAGER') {
@@ -94,6 +118,7 @@ router.get(
     }
     if (role) where.role = role;
     if (departmentId) where.departmentId = departmentId;
+    if (specialization) where.specialization = specialization;
     if (accountStatus) where.accountStatus = accountStatus;
     if (onboardingStatus) where.onboardingStatus = onboardingStatus;
     if (search) {
@@ -130,17 +155,23 @@ router.get(
   authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   asyncHandler(async (req, res) => {
     const users = await prisma.user.findMany({ select: safeUserSelect, orderBy: { employeeCode: 'asc' } });
-    const header = 'EmployeeCode,FullName,Email,Role,AccountStatus,Department,OnboardingStatus\n';
+    const safeCsv = (v) => {
+      const s = String(v ?? '').replace(/"/g, '""');
+      const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${neutralized}"`;
+    };
+    const header = 'EmployeeCode,FullName,Email,Role,AccountStatus,Department,Specialization,OnboardingStatus\n';
     const rows = users
       .map((u) =>
         [
-          u.employeeCode,
-          `"${u.fullName.replace(/"/g, '""')}"`,
-          u.email,
-          u.role,
-          u.accountStatus,
-          `"${u.department?.name || 'Unassigned'}"`,
-          u.onboardingStatus,
+          safeCsv(u.employeeCode),
+          safeCsv(u.fullName),
+          safeCsv(u.email),
+          safeCsv(u.role),
+          safeCsv(u.accountStatus),
+          safeCsv(u.department?.name || 'Unassigned'),
+          safeCsv(u.specialization || ''),
+          safeCsv(u.onboardingStatus),
         ].join(',')
       )
       .join('\n');
@@ -203,15 +234,25 @@ router.post(
       throw new AppError('Only Super Admin can create Super Admin accounts', 403);
     }
 
-    const passwordHash = await bcrypt.hash(req.body.password, 10);
-    const { password, joiningDate, trainingDeadline, ...rest } = req.body;
+    const useInvite = Boolean(req.body.sendInvite || !req.body.password);
+    const rawPassword = req.body.password || crypto.randomBytes(24).toString('hex');
+    const passwordHash = await bcrypt.hash(rawPassword, 10);
+    const rawInvite = useInvite ? crypto.randomBytes(24).toString('hex') : null;
+    const inviteTokenHash = rawInvite ? crypto.createHash('sha256').update(rawInvite).digest('hex') : null;
+    const inviteExpiresAt = useInvite ? new Date(Date.now() + 72 * 60 * 60 * 1000) : null;
+    const { password, sendInvite, joiningDate, onboardingStartDate, trainingDeadline, ...rest } = req.body;
 
     const user = await prisma.user.create({
       data: {
         ...rest,
         email: rest.email.toLowerCase(),
         passwordHash,
+        accountStatus: useInvite ? 'INVITED' : 'ACTIVE',
+        inviteToken: inviteTokenHash,
+        inviteTokenExpiresAt: inviteExpiresAt,
+        invitedAt: useInvite ? new Date() : null,
         joiningDate: joiningDate ? new Date(joiningDate) : new Date(),
+        onboardingStartDate: onboardingStartDate ? new Date(onboardingStartDate) : null,
         trainingDeadline: trainingDeadline ? new Date(trainingDeadline) : null,
         onboardingStatus: rest.role === 'TRAINEE' ? 'NOT_STARTED' : 'ONBOARDING_APPROVED',
       },
@@ -222,7 +263,7 @@ router.post(
       userId: user.id,
       changedById: req.user.id,
       toStatus: user.onboardingStatus,
-      reason: 'Employee registered',
+      reason: useInvite ? 'Employee invited' : 'Employee registered',
     });
     await logActivity({ userId: req.user.id, action: 'USER_CREATED', entityType: 'User', entityId: user.id });
 
@@ -234,7 +275,19 @@ router.post(
       link: '/modules',
     });
 
-    res.status(201).json({ success: true, data: user });
+    if (useInvite && rawInvite) {
+      await sendEmail({
+        to: user.email,
+        subject: '[OnboardPro] Account Invitation',
+        text: `Welcome to OnboardPro! Use this invitation token within 72 hours to set your password and activate your account: ${rawInvite}`,
+      });
+    }
+
+    res.status(201).json({
+      success: true,
+      data: user,
+      ...(useInvite && rawInvite ? { inviteToken: rawInvite, inviteExpiresAt } : {}),
+    });
   })
 );
 
@@ -247,15 +300,22 @@ router.patch(
     if (req.body.role === 'SUPER_ADMIN' && req.user.role !== 'SUPER_ADMIN') {
       throw new AppError('Only Super Admin can assign Super Admin role', 403);
     }
-    const { trainingDeadline, ...rest } = req.body;
+    if (req.params.id === req.user.id && (req.body.role || req.body.accountStatus)) {
+      throw new AppError('You cannot modify your own role or account status', 403);
+    }
+    const { trainingDeadline, onboardingStartDate, ...rest } = req.body;
     const user = await prisma.user.update({
       where: { id: req.params.id },
       data: {
         ...rest,
+        ...(onboardingStartDate !== undefined ? { onboardingStartDate: onboardingStartDate ? new Date(onboardingStartDate) : null } : {}),
         ...(trainingDeadline !== undefined ? { trainingDeadline: trainingDeadline ? new Date(trainingDeadline) : null } : {}),
       },
       select: safeUserSelect,
     });
+    if (req.body.role || req.body.accountStatus || req.body.departmentId !== undefined) {
+      await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    }
     await logActivity({ userId: req.user.id, action: 'USER_UPDATED', entityType: 'User', entityId: user.id });
     res.json({ success: true, data: user });
   })

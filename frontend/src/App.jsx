@@ -18,6 +18,14 @@ const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((m) =>
 const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ default: m.AttemptsPage })));
 const FeedbackRetrainingPage = lazy(() => import('./pages/FeedbackRetrainingPage').then((m) => ({ default: m.FeedbackRetrainingPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const TechDashboardPage = lazy(() => import('./pages/tech/TechDashboardPage').then((m) => ({ default: m.TechDashboardPage })));
+const TechProfilePage = lazy(() => import('./pages/tech/TechProfilePage').then((m) => ({ default: m.TechProfilePage })));
+const SystemSetupPage = lazy(() => import('./pages/tech/SystemSetupPage').then((m) => ({ default: m.SystemSetupPage })));
+const AssignmentsPage = lazy(() => import('./pages/tech/AssignmentsPage').then((m) => ({ default: m.AssignmentsPage })));
+const ProjectLibraryPage = lazy(() => import('./pages/tech/ProjectLibraryPage').then((m) => ({ default: m.ProjectLibraryPage })));
+const ResourcesPage = lazy(() => import('./pages/tech/ResourcesPage').then((m) => ({ default: m.ResourcesPage })));
+const SupportPage = lazy(() => import('./pages/tech/SupportPage').then((m) => ({ default: m.SupportPage })));
+const CertificatePage = lazy(() => import('./pages/tech/CertificatePage').then((m) => ({ default: m.CertificatePage })));
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
@@ -130,6 +138,14 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="/tech/dashboard" element={<TechDashboardPage />} />
+              <Route path="/tech/profile" element={<TechProfilePage />} />
+              <Route path="/tech/setup" element={<SystemSetupPage />} />
+              <Route path="/tech/assignments" element={<AssignmentsPage />} />
+              <Route path="/tech/projects" element={<ProjectLibraryPage />} />
+              <Route path="/tech/resources" element={<ResourcesPage />} />
+              <Route path="/tech/support" element={<SupportPage />} />
+              <Route path="/tech/certificate" element={<CertificatePage />} />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

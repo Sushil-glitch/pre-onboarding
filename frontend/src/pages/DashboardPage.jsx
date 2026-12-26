@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
+import { Navigate } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts';
 import { Users, CheckCircle2, Clock, AlertTriangle, BookOpen, Award } from 'lucide-react';
 import { api } from '../api/client';
@@ -52,6 +53,10 @@ export function DashboardPage() {
       clearInterval(interval);
     };
   }, [loadDashboard]);
+
+  if (user.role === 'TRAINEE' && user.department?.code === 'TECHNOLOGY') {
+    return <Navigate to="/tech/dashboard" replace />;
+  }
 
   if (loading) return <Loader label="Loading dashboard metrics..." />;
   if (!data) return <p className="text-sm text-slate-500">Unable to load dashboard.</p>;

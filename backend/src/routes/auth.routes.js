@@ -64,10 +64,13 @@ router.post(
 
     if (!user) throw new AppError('Invalid email or password', 401);
     if (user.accountStatus === 'INACTIVE') throw new AppError('Your account has been deactivated', 403);
+    if (user.accountStatus === 'SUSPENDED') throw new AppError('Your account has been suspended. Contact your administrator.', 403);
+    if (user.accountStatus === 'INVITED') throw new AppError('Please accept your invitation and set your password first.', 403);
 
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) throw new AppError('Invalid email or password', 401);
 
+    await prisma.user.update({ where: { id: user.id }, data: { lastActivityAt: new Date() } }).catch(() => {});
     const token = signAccessToken(user);
     await issueRefreshToken(user.id, res);
     await logActivity({ userId: user.id, action: 'USER_LOGIN', ipAddress: req.ip });
@@ -91,8 +94,8 @@ router.post(
     if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
       throw new AppError('Invalid or expired refresh token', 401);
     }
-    if (stored.user.accountStatus === 'INACTIVE') {
-      throw new AppError('Account is deactivated', 403);
+    if (stored.user.accountStatus !== 'ACTIVE') {
+      throw new AppError('Account is not active', 403);
     }
 
     // Rotate refresh token
@@ -135,7 +138,10 @@ router.get(
         mustChangePassword: true,
         phone: true,
         joiningDate: true,
+        onboardingStartDate: true,
         trainingDeadline: true,
+        specialization: true,
+        reportingManager: true,
         departmentId: true,
         department: { select: { id: true, name: true, code: true } },
         trainerId: true,
@@ -209,7 +215,43 @@ router.post(
       where: { id: user.id },
       data: { passwordHash, resetToken: null, resetTokenExpiresAt: null, mustChangePassword: false },
     });
+    await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
     res.json({ success: true, message: 'Password reset successful' });
+  })
+);
+
+const acceptInviteSchema = z.object({
+  token: z.string().min(10),
+  password: z.string().min(6),
+});
+
+router.post(
+  '/accept-invite',
+  loginLimiter,
+  validate(acceptInviteSchema),
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findFirst({
+      where: {
+        inviteToken: hashToken(req.body.token),
+        inviteTokenExpiresAt: { gt: new Date() },
+        accountStatus: 'INVITED',
+      },
+    });
+    if (!user) throw new AppError('Invalid or expired invitation link', 400);
+
+    const passwordHash = await bcrypt.hash(req.body.password, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        accountStatus: 'ACTIVE',
+        inviteToken: null,
+        inviteTokenExpiresAt: null,
+        mustChangePassword: false,
+      },
+    });
+    await logActivity({ userId: user.id, action: 'INVITE_ACCEPTED', ipAddress: req.ip });
+    res.json({ success: true, message: 'Account activated! You can now sign in.' });
   })
 );
 

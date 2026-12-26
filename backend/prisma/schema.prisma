@@ -16,8 +16,58 @@ enum Role {
 }
 
 enum AccountStatus {
+  INVITED
   ACTIVE
   INACTIVE
+  SUSPENDED
+}
+
+enum TechnicalSpecialization {
+  FRONTEND_DEVELOPER
+  BACKEND_DEVELOPER
+  FULL_STACK_DEVELOPER
+  UI_UX_DESIGNER
+  SOFTWARE_TESTER
+  DATA_ANALYST
+  AI_ML_DEVELOPER
+  DEVOPS_ENGINEER
+  OTHER
+}
+
+enum SetupStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+  VERIFIED
+  ISSUE_REPORTED
+}
+
+enum AssignmentStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  CHANGES_REQUESTED
+  RESUBMITTED
+  APPROVED
+  REJECTED
+  OVERDUE
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_FOR_EMPLOYEE
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
 }
 
 enum OnboardingStatus {
@@ -110,9 +160,16 @@ model User {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   phone               String?
-  joiningDate         DateTime         @default(now())
-  trainingDeadline    DateTime?
-  departmentId        String?
+  joiningDate           DateTime                 @default(now())
+  onboardingStartDate   DateTime?
+  trainingDeadline      DateTime?
+  specialization        TechnicalSpecialization?
+  reportingManager      String?
+  inviteToken           String?
+  inviteTokenExpiresAt  DateTime?
+  invitedAt             DateTime?
+  lastActivityAt        DateTime?
+  departmentId          String?
   department          Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   trainerId           String?
   trainer             User?            @relation("TrainerTrainees", fields: [trainerId], references: [id], onDelete: SetNull)
@@ -150,9 +207,24 @@ model User {
   statusHistory         StatusHistory[]        @relation("StatusUser")
   statusChangesMade     StatusHistory[]        @relation("StatusChanger")
   notifications         Notification[]
+  technicalProfile      TechnicalProfile?
+  setupProgress         EmployeeSetupProgress[] @relation("SetupEmployee")
+  setupVerified         EmployeeSetupProgress[] @relation("SetupVerifier")
+  createdAssignments    PracticalAssignment[]   @relation("AssignmentCreator")
+  assignedTasks         PracticalAssignment[]   @relation("AssignmentTrainee")
+  reviewAssignments     PracticalAssignment[]   @relation("AssignmentReviewer")
+  assignmentSubmissions AssignmentSubmission[]  @relation("SubmissionEmployee")
+  assignmentReviews     AssignmentSubmission[]  @relation("SubmissionReviewer")
+  supportTickets        SupportTicket[]         @relation("TicketEmployee")
+  assignedTickets       SupportTicket[]         @relation("TicketAssignee")
+  ticketMessages        SupportTicketMessage[]
+  announcements         Announcement[]
+  certificate           Certificate?            @relation("CertEmployee")
+  certificatesApproved  Certificate[]           @relation("CertApprover")
 
   @@index([role])
   @@index([departmentId])
+  @@index([specialization])
   @@index([onboardingStatus])
   @@index([accountStatus])
 }
@@ -201,8 +273,12 @@ model TrainingModule {
   durationMinutes Int          @default(30)
   orderIndex      Int          @default(1)
   isRequired      Boolean      @default(true)
-  status          ModuleStatus @default(PUBLISHED)
-  departmentId    String?
+  status               ModuleStatus             @default(PUBLISHED)
+  difficulty           String?                  @default("Beginner")
+  learningObjectives   String?
+  specialization       TechnicalSpecialization?
+  prerequisiteModuleId String?
+  departmentId         String?
   department      Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   createdById     String
   createdBy       User         @relation("ModuleCreator", fields: [createdById], references: [id])
@@ -524,4 +600,230 @@ model Notification {
   createdAt DateTime         @default(now())
 
   @@index([userId, isRead])
+}
+
+model TechnicalProfile {
+  id                   String   @id @default(cuid())
+  userId               String   @unique
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  qualification        String?
+  institution          String?
+  branch               String?
+  graduationYear       Int?
+  previousExperience   String?
+  internshipExperience String?
+  programmingLanguages Json?
+  frontendFrameworks   Json?
+  backendFrameworks    Json?
+  databaseKnowledge    Json?
+  developmentTools     Json?
+  cloudPlatforms       Json?
+  versionControl       String?
+  testingTools         Json?
+  aiTools              Json?
+  skills               Json?
+  githubUrl            String?
+  linkedinUrl          String?
+  portfolioUrl         String?
+  resumeUrl            String?
+  completionPercent    Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model SetupChecklistItem {
+  id              String                   @id @default(cuid())
+  toolName        String
+  description     String
+  officialUrl     String?
+  installGuide    String?
+  tutorialUrl     String?
+  supportedOs     String                   @default("Windows / macOS / Linux")
+  departmentCode  String                   @default("TECHNOLOGY")
+  specializations Json?
+  isRequired      Boolean                  @default(true)
+  orderIndex      Int                      @default(1)
+  createdAt       DateTime                 @default(now())
+  updatedAt       DateTime                 @updatedAt
+
+  progress EmployeeSetupProgress[]
+}
+
+model EmployeeSetupProgress {
+  id           String             @id @default(cuid())
+  userId       String
+  user         User               @relation("SetupEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  itemId       String
+  item         SetupChecklistItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  status       SetupStatus        @default(NOT_STARTED)
+  evidenceUrl  String?
+  issueNotes   String?
+  verifiedById String?
+  verifiedBy   User?              @relation("SetupVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt   DateTime?
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([userId, itemId])
+  @@index([userId])
+}
+
+model PracticalAssignment {
+  id                     String                   @id @default(cuid())
+  title                  String
+  description            String
+  requirements           String
+  departmentCode         String                   @default("TECHNOLOGY")
+  specialization         TechnicalSpecialization?
+  difficulty             String                   @default("Intermediate")
+  maxMarks               Int                      @default(100)
+  evaluationCriteria     Json?
+  referenceUrl           String?
+  githubTemplateUrl      String?
+  submissionInstructions String?
+  allowResubmission      Boolean                  @default(true)
+  startDate              DateTime?
+  deadline               DateTime?
+  assignedToId           String?
+  assignedTo             User?                    @relation("AssignmentTrainee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  reviewerId             String?
+  reviewer               User?                    @relation("AssignmentReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  createdById            String
+  createdBy              User                     @relation("AssignmentCreator", fields: [createdById], references: [id])
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+
+  submissions AssignmentSubmission[]
+
+  @@index([departmentCode])
+  @@index([specialization])
+  @@index([assignedToId])
+}
+
+model AssignmentSubmission {
+  id             String              @id @default(cuid())
+  assignmentId   String
+  assignment     PracticalAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User                @relation("SubmissionEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  githubUrl      String?
+  prUrl          String?
+  liveUrl        String?
+  figmaUrl       String?
+  attachmentUrl  String?
+  comments       String?
+  status         AssignmentStatus    @default(SUBMITTED)
+  marks          Float?
+  feedback       String?
+  reviewedById   String?
+  reviewedBy     User?               @relation("SubmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt     DateTime?
+  version        Int                 @default(1)
+  history        Json?
+  submittedAt    DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@unique([assignmentId, userId])
+  @@index([userId])
+  @@index([status])
+}
+
+model ProjectLibraryItem {
+  id                 String   @id @default(cuid())
+  name               String
+  category           String
+  description        String
+  businessReqs       String?
+  techStack          Json?
+  demoUrl            String?
+  architecture       String?
+  frontendOverview   String?
+  backendOverview    String?
+  databaseOverview   String?
+  deploymentOverview String?
+  learningObjectives String?
+  departmentCode     String   @default("TECHNOLOGY")
+  isPublished        Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([category])
+  @@index([isPublished])
+}
+
+model ResourceItem {
+  id             String                   @id @default(cuid())
+  title          String
+  category       String
+  description    String?
+  url            String?
+  fileUrl        String?
+  departmentCode String?
+  specialization TechnicalSpecialization?
+  isShared       Boolean                  @default(true)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+
+  @@index([category])
+  @@index([departmentCode])
+}
+
+model SupportTicket {
+  id           String         @id @default(cuid())
+  ticketCode   String         @unique
+  userId       String
+  user         User           @relation("TicketEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  assignedToId String?
+  assignedTo   User?          @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  subject      String
+  category     String
+  priority     TicketPriority @default(MEDIUM)
+  description  String
+  status       TicketStatus   @default(OPEN)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  messages SupportTicketMessage[]
+
+  @@index([userId])
+  @@index([status])
+}
+
+model SupportTicketMessage {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  body      String
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId])
+}
+
+model Announcement {
+  id             String   @id @default(cuid())
+  title          String
+  body           String
+  departmentCode String?
+  isActive       Boolean  @default(true)
+  createdById    String
+  createdBy      User     @relation(fields: [createdById], references: [id])
+  createdAt      DateTime @default(now())
+
+  @@index([departmentCode])
+  @@index([isActive])
+}
+
+model Certificate {
+  id              String    @id @default(cuid())
+  certificateCode String    @unique
+  userId          String    @unique
+  user            User      @relation("CertEmployee", fields: [userId], references: [id], onDelete: Cascade)
+  approvedById    String
+  approvedBy      User      @relation("CertApprover", fields: [approvedById], references: [id])
+  departmentName  String
+  specialization  String?
+  issuedAt        DateTime  @default(now())
+  revokedAt       DateTime?
+  revokeReason    String?
 }

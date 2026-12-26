@@ -20,6 +20,12 @@ import {
   X,
   CheckCheck,
   Settings,
+  UserCircle,
+  Laptop,
+  Code2,
+  FolderGit2,
+  Library,
+  LifeBuoy,
 } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -30,8 +36,15 @@ const NAV_ITEMS = [
   { to: '/employees', label: 'Employees & Onboarding', icon: Users, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'] },
   { to: '/departments', label: 'Departments', icon: Building2, roles: ['SUPER_ADMIN', 'HR'] },
   { to: '/modules', label: 'Training Modules', icon: BookOpen, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
-  { to: '/call-audits', label: 'Call Audit Practice', icon: Headphones, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
-  { to: '/mock-sales', label: 'Mock Sales Scenarios', icon: Briefcase, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/call-audits', label: 'Call Audit Practice', icon: Headphones, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], hideForTechTrainee: true },
+  { to: '/mock-sales', label: 'Mock Sales Scenarios', icon: Briefcase, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], hideForTechTrainee: true },
+  { to: '/tech/profile', label: 'My Tech Profile', icon: UserCircle, roles: ['TRAINEE'], techOnly: true },
+  { to: '/tech/setup', label: 'System Setup', icon: Laptop, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], techOnly: true },
+  { to: '/tech/assignments', label: 'Assignments', icon: Code2, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/tech/projects', label: 'Project Library', icon: FolderGit2, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/tech/resources', label: 'Resources', icon: Library, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/tech/support', label: 'Support', icon: LifeBuoy, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/tech/certificate', label: 'Certificate', icon: Award, roles: ['TRAINEE'] },
   { to: '/assessments/practice', label: 'Practice Assessments', icon: ClipboardCheck, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/assessments/final', label: 'Final Assessments', icon: Award, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/attempts', label: 'Attempt History', icon: History, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
@@ -39,41 +52,20 @@ const NAV_ITEMS = [
   { to: '/settings', label: 'Settings & Logs', icon: Settings, roles: ['SUPER_ADMIN', 'HR'] },
 ];
 
-const QUICK_SWITCH_ROLES = [
-  { label: 'Super Admin', role: 'SUPER_ADMIN', email: 'superadmin.ae@gmail.com', password: 'superadmin@123' },
-  { label: 'HR', role: 'HR', email: 'hr.ae@gmail.com', password: 'hr@123' },
-  { label: 'Manager', role: 'TRAINER_MANAGER', email: 'manager.ae@gmail.com', password: 'manager@123' },
-  { label: 'Employee', role: 'TRAINEE', email: 'employee.ae@gmail.com', password: 'employee@123' },
-];
-
 export function Layout() {
-  const { user, login, logout, refreshUser } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [switching, setSwitching] = useState(false);
   const [pwModal, setPwModal] = useState(false);
   const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
   const [pwError, setPwError] = useState('');
   const [pwSaving, setPwSaving] = useState(false);
   const lastNotifIdRef = useState(() => ({ current: null }))[0];
   const hasFetchedNotifsRef = useState(() => ({ current: false }))[0];
-
-  const handleQuickSwitch = async (email) => {
-    const target = QUICK_SWITCH_ROLES.find((r) => r.email === email);
-    if (!target || target.email === user?.email) return;
-    setSwitching(true);
-    try {
-      const switchedUser = await login(target.email, target.password);
-      navigate(getDashboardPath(switchedUser.role));
-      fetchNotifications();
-    } finally {
-      setSwitching(false);
-    }
-  };
 
   const fetchNotifications = async () => {
     try {
@@ -149,8 +141,16 @@ export function Layout() {
     if (link) navigate(link);
   };
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user?.role)).map((item) =>
-    item.key === 'dashboard' ? { ...item, to: getDashboardPath(user?.role) } : item
+  const isTechTrainee = user?.role === 'TRAINEE' && user?.department?.code === 'TECHNOLOGY';
+  const visibleNav = NAV_ITEMS.filter((item) => {
+    if (!item.roles.includes(user?.role)) return false;
+    if (item.techOnly && user?.role === 'TRAINEE' && !isTechTrainee) return false;
+    if (item.hideForTechTrainee && isTechTrainee) return false;
+    return true;
+  }).map((item) =>
+    item.key === 'dashboard'
+      ? { ...item, to: isTechTrainee ? '/tech/dashboard' : getDashboardPath(user?.role) }
+      : item
   );
 
   const SidebarContent = ({ isMobile = false }) => (
@@ -282,39 +282,6 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="hidden sm:flex items-center gap-1 bg-slate-100 p-0.5 rounded-md border border-slate-200">
-              {QUICK_SWITCH_ROLES.map((r) => {
-                const isActive = user?.role === r.role;
-                return (
-                  <button
-                    key={r.email}
-                    type="button"
-                    disabled={switching || isActive}
-                    onClick={() => handleQuickSwitch(r.email)}
-                    className={`px-2 py-1 text-[11px] font-medium rounded transition-colors ${
-                      isActive
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-white'
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                );
-              })}
-            </div>
-            <select
-              aria-label="Quick Role Switch"
-              disabled={switching}
-              value={QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) ? user.email : ''}
-              onChange={(e) => handleQuickSwitch(e.target.value)}
-              className="sm:hidden text-xs border border-slate-200 bg-slate-50 text-slate-700 rounded-md px-2 py-1"
-            >
-              {!QUICK_SWITCH_ROLES.some((r) => r.email === user?.email) && <option value="">Switch Role...</option>}
-              {QUICK_SWITCH_ROLES.map((r) => (
-                <option key={r.email} value={r.email}>{r.label}</option>
-              ))}
-            </select>
-
             <div className="relative">
             <button
               onClick={() => {
