@@ -21,3 +21,7 @@ Thumbs.db
 # Uploaded files
 backend/uploads/*
 !backend/uploads/.gitkeep
+
+# Generated video showcase artifacts
+brag-output/
+
