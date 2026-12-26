@@ -3,8 +3,8 @@ const bcrypt = require('bcryptjs');
 
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log('Seeding core departments, settings, and 4 role accounts (no dummy data)...');
+async function seedCore({ resetPasswords = false } = {}) {
+  console.log('Seeding core departments, settings, and core role accounts...');
 
   // 1. Departments
   const callAuditDept = await prisma.department.upsert({
@@ -38,29 +38,31 @@ async function main() {
     },
   });
 
-  // 3. Core 4 Role Accounts
+  // 3. Core Role Accounts
+  const superAdminHash = await bcrypt.hash('superadmin@123', 10);
   await prisma.user.upsert({
     where: { email: 'superadmin.ae@gmail.com' },
-    update: {},
+    update: resetPasswords ? { passwordHash: superAdminHash, accountStatus: 'ACTIVE', role: 'SUPER_ADMIN' } : {},
     create: {
       employeeCode: 'AE-001',
       fullName: 'AE Super Admin',
       email: 'superadmin.ae@gmail.com',
-      passwordHash: await bcrypt.hash('superadmin@123', 10),
+      passwordHash: superAdminHash,
       role: 'SUPER_ADMIN',
       accountStatus: 'ACTIVE',
       onboardingStatus: 'ONBOARDING_APPROVED',
     },
   });
 
+  const managerHash = await bcrypt.hash('manager@123', 10);
   const aeManager = await prisma.user.upsert({
     where: { email: 'manager.ae@gmail.com' },
-    update: {},
+    update: resetPasswords ? { passwordHash: managerHash, accountStatus: 'ACTIVE', role: 'TRAINER_MANAGER' } : {},
     create: {
       employeeCode: 'AE-002',
       fullName: 'AE Manager',
       email: 'manager.ae@gmail.com',
-      passwordHash: await bcrypt.hash('manager@123', 10),
+      passwordHash: managerHash,
       role: 'TRAINER_MANAGER',
       accountStatus: 'ACTIVE',
       departmentId: callAuditDept.id,
@@ -68,14 +70,15 @@ async function main() {
     },
   });
 
+  const employeeHash = await bcrypt.hash('employee@123', 10);
   await prisma.user.upsert({
     where: { email: 'employee.ae@gmail.com' },
-    update: {},
+    update: resetPasswords ? { passwordHash: employeeHash, accountStatus: 'ACTIVE', role: 'TRAINEE' } : {},
     create: {
       employeeCode: 'AE-003',
       fullName: 'AE Employee',
       email: 'employee.ae@gmail.com',
-      passwordHash: await bcrypt.hash('employee@123', 10),
+      passwordHash: employeeHash,
       role: 'TRAINEE',
       accountStatus: 'ACTIVE',
       departmentId: callAuditDept.id,
@@ -84,28 +87,30 @@ async function main() {
     },
   });
 
+  const hrHash = await bcrypt.hash('hr@123', 10);
   await prisma.user.upsert({
     where: { email: 'hr.ae@gmail.com' },
-    update: {},
+    update: resetPasswords ? { passwordHash: hrHash, accountStatus: 'ACTIVE', role: 'HR' } : {},
     create: {
       employeeCode: 'AE-004',
       fullName: 'AE HR Manager',
       email: 'hr.ae@gmail.com',
-      passwordHash: await bcrypt.hash('hr@123', 10),
+      passwordHash: hrHash,
       role: 'HR',
       accountStatus: 'ACTIVE',
       onboardingStatus: 'ONBOARDING_APPROVED',
     },
   });
 
+  const salesTrainerHash = await bcrypt.hash('trainer@123', 10);
   await prisma.user.upsert({
     where: { email: 'trainer.sales.ae@gmail.com' },
-    update: {},
+    update: resetPasswords ? { passwordHash: salesTrainerHash, accountStatus: 'ACTIVE', role: 'TRAINER_MANAGER' } : {},
     create: {
       employeeCode: 'AE-005',
       fullName: 'SalesPoint Trainer',
       email: 'trainer.sales.ae@gmail.com',
-      passwordHash: await bcrypt.hash('trainer@123', 10),
+      passwordHash: salesTrainerHash,
       role: 'TRAINER_MANAGER',
       accountStatus: 'ACTIVE',
       departmentId: salesPointDept.id,
@@ -116,11 +121,15 @@ async function main() {
   console.log('Clean seed completed.');
 }
 
-main()
-  .catch((e) => {
-    console.error('Seed error:', e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+if (require.main === module) {
+  seedCore({ resetPasswords: true })
+    .catch((e) => {
+      console.error('Seed error:', e);
+      process.exit(1);
+    })
+    .finally(async () => {
+      await prisma.$disconnect();
+    });
+}
+
+module.exports = { seedCore };
