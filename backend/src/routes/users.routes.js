@@ -319,6 +319,7 @@ router.patch(
       throw new AppError('You cannot modify your own role or account status', 403);
     }
     const { trainingDeadline, onboardingStartDate, ...rest } = req.body;
+    const prev = await prisma.user.findUnique({ where: { id: req.params.id }, select: { trainerId: true } });
     const user = await prisma.user.update({
       where: { id: req.params.id },
       data: {
@@ -330,6 +331,23 @@ router.patch(
     });
     if (req.body.role || req.body.accountStatus || req.body.departmentId !== undefined) {
       await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    }
+    if (rest.trainerId && rest.trainerId !== prev?.trainerId) {
+      const mgr = await prisma.user.findUnique({ where: { id: rest.trainerId }, select: { fullName: true } });
+      await createNotification({
+        userId: user.id,
+        title: 'Manager Assigned',
+        message: `${mgr?.fullName || 'A manager'} has been assigned as your manager by HR.`,
+        type: 'TRAINING',
+        link: '/dashboard',
+      });
+      await createNotification({
+        userId: rest.trainerId,
+        title: 'New Employee Assigned',
+        message: `${user.fullName} (${user.employeeCode}) has been assigned to you by HR.`,
+        type: 'TRAINING',
+        link: '/employees',
+      });
     }
     await logActivity({ userId: req.user.id, action: 'USER_UPDATED', entityType: 'User', entityId: user.id });
     res.json({ success: true, data: user });
@@ -354,10 +372,18 @@ router.patch(
       select: safeUserSelect,
     });
 
+    let assignedMgrName = null;
+    if (user.trainerId) {
+      const mgr = await prisma.user.findUnique({ where: { id: user.trainerId }, select: { fullName: true } });
+      assignedMgrName = mgr?.fullName || null;
+    }
+
     await createNotification({
       userId: user.id,
-      title: 'Department Allocated',
-      message: `You have been allocated to the ${dept.name} department.`,
+      title: assignedMgrName ? 'Department & Manager Assigned' : 'Department Allocated',
+      message: assignedMgrName
+        ? `You have been allocated to ${dept.name} and assigned to manager ${assignedMgrName}.`
+        : `You have been allocated to the ${dept.name} department.`,
       type: 'TRAINING',
       link: '/modules',
     });
@@ -391,8 +417,8 @@ router.patch(
   validate(onboardingSchema),
   asyncHandler(async (req, res) => {
     const { onboardingStatus, onboardingNotes } = req.body;
-    if (onboardingStatus === 'ONBOARDING_APPROVED' && !['SUPER_ADMIN', 'HR'].includes(req.user.role)) {
-      throw new AppError('Only HR or Super Admin can grant final onboarding approval', 403);
+    if (['ONBOARDING_APPROVED', 'REJECTED'].includes(onboardingStatus) && req.user.role !== 'SUPER_ADMIN') {
+      throw new AppError('Only Super Admin can approve or reject final Pre-Onboarding (PO) results', 403);
     }
 
     const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
@@ -450,15 +476,33 @@ router.patch(
 
     await createNotification({
       userId: updated.id,
-      title: `Onboarding Status: ${onboardingStatus.replace(/_/g, ' ')}`,
+      title:
+        onboardingStatus === 'ONBOARDING_APPROVED'
+          ? 'PO Result: Passed & Approved'
+          : onboardingStatus === 'REJECTED'
+          ? 'PO Result: Not Cleared'
+          : `Onboarding Status: ${onboardingStatus.replace(/_/g, ' ')}`,
       message:
         onboardingStatus === 'ONBOARDING_APPROVED'
-          ? 'Congratulations! Your pre-onboarding has been approved.'
+          ? 'Congratulations! Super Admin has approved your Pre-Onboarding (PO) result.'
+          : onboardingStatus === 'REJECTED'
+          ? `Your Pre-Onboarding (PO) evaluation was marked as not cleared.${onboardingNotes ? ` Note: ${onboardingNotes}` : ''}`
           : `Your onboarding status was updated to ${onboardingStatus.replace(/_/g, ' ')}.`,
       type: 'ONBOARDING',
       link: '/dashboard',
       sendEmail: false,
     });
+
+    if (['ONBOARDING_APPROVED', 'REJECTED'].includes(onboardingStatus) && updated.trainerId) {
+      await createNotification({
+        userId: updated.trainerId,
+        title: `PO Decision: ${updated.fullName}`,
+        message: `Super Admin marked ${updated.fullName} as ${onboardingStatus === 'ONBOARDING_APPROVED' ? 'PASSED (Approved)' : 'FAILED (Not Cleared)'}.`,
+        type: 'ONBOARDING',
+        link: '/employees',
+        sendEmail: false,
+      });
+    }
 
     if (onboardingStatus === 'ONBOARDING_APPROVED') {
       await queueTemplateEmail({

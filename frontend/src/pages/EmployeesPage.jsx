@@ -21,6 +21,7 @@ const ONBOARDING_OPTIONS = [
 export function EmployeesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const canManage = ['SUPER_ADMIN', 'HR'].includes(user.role);
   const canUpdateOnboarding = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
@@ -416,7 +417,7 @@ export function EmployeesPage() {
                             onClick={() => {
                               setOnboardModal(u);
                               setOnboardStatus(
-                                !canManage && u.onboardingStatus === 'ONBOARDING_APPROVED'
+                                !isSuperAdmin && ['ONBOARDING_APPROVED', 'REJECTED'].includes(u.onboardingStatus)
                                   ? 'READY_FOR_ONBOARDING'
                                   : u.onboardingStatus
                               );
@@ -425,7 +426,7 @@ export function EmployeesPage() {
                             className="inline-flex items-center gap-1 px-2 py-1 rounded bg-teal-50 border border-teal-200 hover:bg-teal-100 text-teal-800"
                           >
                             <UserCheck className="h-3 w-3" />
-                            {canManage ? 'Approval' : 'Review Status'}
+                            {isSuperAdmin ? 'PO Pass / Fail' : 'Review Status'}
                           </button>
                         )}
                         {canManage && u.onboardingStatus === 'ONBOARDING_APPROVED' && u.role === 'TRAINEE' && (
@@ -502,7 +503,9 @@ export function EmployeesPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
                 <select value={onboardStatus} onChange={(e) => setOnboardStatus(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
-                  {ONBOARDING_OPTIONS.filter((opt) => canManage || opt !== 'ONBOARDING_APPROVED').map((opt) => (
+                  {ONBOARDING_OPTIONS.filter(
+                    (opt) => isSuperAdmin || !['ONBOARDING_APPROVED', 'REJECTED'].includes(opt)
+                  ).map((opt) => (
                     <option key={opt} value={opt}>{opt.replace(/_/g, ' ')}</option>
                   ))}
                 </select>

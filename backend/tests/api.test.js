@@ -261,9 +261,16 @@ describe('OnboardPro Full Module-by-Module Integration Tests', () => {
       .send({ status: 'COMPLETED' });
     assert.equal(rtDone.status, 200);
 
-    const approve = await request(app)
+    // Only Super Admin can grant final PO Pass/Fail approval (HR & Manager must receive 403)
+    const hrAttempt = await request(app)
       .patch(`/api/v1/users/${ids.trainee}/onboarding`)
       .set('Authorization', `Bearer ${tokens.hr}`)
+      .send({ onboardingStatus: 'ONBOARDING_APPROVED', onboardingNotes: 'Should be blocked' });
+    assert.equal(hrAttempt.status, 403);
+
+    const approve = await request(app)
+      .patch(`/api/v1/users/${ids.trainee}/onboarding`)
+      .set('Authorization', `Bearer ${tokens.superAdmin}`)
       .send({ onboardingStatus: 'ONBOARDING_APPROVED', onboardingNotes: 'All checks passed' });
     assert.equal(approve.status, 200);
 
@@ -476,7 +483,7 @@ describe('OnboardPro Full Module-by-Module Integration Tests', () => {
 
       const approveRes = await request(app)
         .patch(`/api/v1/users/${techUserId}/onboarding`)
-        .set('Authorization', `Bearer ${tokens.hr}`)
+        .set('Authorization', `Bearer ${tokens.superAdmin}`)
         .send({ onboardingStatus: 'ONBOARDING_APPROVED', onboardingNotes: 'Completed all checks' });
       assert.equal(approveRes.status, 200);
 

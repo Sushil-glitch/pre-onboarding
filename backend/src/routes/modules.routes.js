@@ -180,6 +180,29 @@ router.post(
       },
       include: { materials: true },
     });
+
+    if (mod.status === 'PUBLISHED') {
+      const targetTrainees = await prisma.user.findMany({
+        where: {
+          role: 'TRAINEE',
+          accountStatus: 'ACTIVE',
+          ...(mod.departmentId ? { departmentId: mod.departmentId } : {}),
+        },
+        select: { id: true },
+      });
+      await Promise.all(
+        targetTrainees.map((t) =>
+          createNotification({
+            userId: t.id,
+            title: 'New Training Module Uploaded',
+            message: `${req.user.fullName} uploaded "${mod.title}". Open Training Modules to start.`,
+            type: 'TRAINING',
+            link: '/modules',
+          })
+        )
+      );
+    }
+
     res.status(201).json({ success: true, data: mod });
   })
 );
@@ -324,7 +347,7 @@ router.post(
 
 router.delete(
   '/:id',
-  authorize('SUPER_ADMIN', 'HR'),
+  authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   asyncHandler(async (req, res) => {
     await prisma.trainingModule.delete({ where: { id: req.params.id } });
     res.json({ success: true, message: 'Training module deleted' });
@@ -371,6 +394,16 @@ router.post(
           },
         }),
       ]);
+    }
+
+    if (isCompleted && req.user.role === 'TRAINEE' && req.user.trainerId) {
+      await createNotification({
+        userId: req.user.trainerId,
+        title: 'Training Module Completed',
+        message: `${req.user.fullName} completed "${mod.title}".`,
+        type: 'TRAINING',
+        link: '/employees',
+      });
     }
 
     res.json({ success: true, data: progress });
