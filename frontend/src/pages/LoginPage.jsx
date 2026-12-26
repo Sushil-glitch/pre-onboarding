@@ -36,7 +36,7 @@ export function LoginPage() {
 
   useEffect(() => {
     if (user) {
-      navigate(getDashboardPath(user.role), { replace: true });
+      navigate(getDashboardPath(user), { replace: true });
     }
   }, [user, navigate]);
 
@@ -46,7 +46,7 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const authenticatedUser = await login(email, password);
-      navigate(getDashboardPath(authenticatedUser.role), { replace: true });
+      navigate(getDashboardPath(authenticatedUser), { replace: true });
     } catch (err) {
       setError(err.message || 'Invalid credentials');
     } finally {
@@ -69,7 +69,7 @@ export function LoginPage() {
             </div>
             <div>
               <h1 className="text-base font-semibold text-slate-900">OnboardPro</h1>
-              <p className="text-xs text-slate-500">Call Audit & SalesPoint Portal</p>
+              <p className="text-xs text-slate-500">Multi-Department Pre-Onboarding Portal</p>
             </div>
           </Link>
           <Link to="/" className="text-xs text-slate-500 hover:text-slate-900 inline-flex items-center gap-1">
@@ -179,7 +179,8 @@ export function LoginPage() {
                 { label: 'HR Manager', email: 'hr.ae@gmail.com', pass: 'hr@123' },
                 { label: 'Manager (Audit)', email: 'manager.ae@gmail.com', pass: 'manager@123' },
                 { label: 'Trainer (Callers)', email: 'trainer.sales.ae@gmail.com', pass: 'trainer@123' },
-                { label: 'Employee (Trainee)', email: 'employee.ae@gmail.com', pass: 'employee@123' },
+                { label: 'Employee (Audit/DA)', email: 'employee.ae@gmail.com', pass: 'employee@123' },
+                { label: 'Employee (Tech)', email: 'employee.tech.ae@gmail.com', pass: 'employee@123' },
               ].map((acct) => (
                 <button
                   key={acct.email}
@@ -192,7 +193,7 @@ export function LoginPage() {
                     setSubmitting(true);
                     try {
                       const loggedUser = await login(acct.email, acct.pass);
-                      navigate(getDashboardPath(loggedUser.role), { replace: true });
+                      navigate(getDashboardPath(loggedUser), { replace: true });
                     } catch (err) {
                       setError(err.message || 'Invalid credentials');
                     } finally {

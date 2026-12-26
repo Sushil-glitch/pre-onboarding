@@ -122,6 +122,27 @@ async function seedCore({ resetPasswords = false } = {}) {
   });
 
   await seedTechnologyData({ creatorId: superAdmin.id });
+
+  const techDept = await prisma.department.findUnique({ where: { code: 'TECHNOLOGY' } });
+  if (techDept) {
+    const techEmployeeHash = await bcrypt.hash('employee@123', 10);
+    await prisma.user.upsert({
+      where: { email: 'employee.tech.ae@gmail.com' },
+      update: resetPasswords ? { passwordHash: techEmployeeHash, accountStatus: 'ACTIVE', role: 'TRAINEE', departmentId: techDept.id } : {},
+      create: {
+        employeeCode: 'AE-006',
+        fullName: 'AE Tech Employee',
+        email: 'employee.tech.ae@gmail.com',
+        passwordHash: techEmployeeHash,
+        role: 'TRAINEE',
+        accountStatus: 'ACTIVE',
+        departmentId: techDept.id,
+        specialization: 'FULL_STACK_DEVELOPER',
+        onboardingStatus: 'NOT_STARTED',
+      },
+    });
+  }
+
   await seedDepartmentModules({ creatorId: superAdmin.id });
   await seedPitchData({ creatorId: superAdmin.id });
   console.log('Clean seed completed.');

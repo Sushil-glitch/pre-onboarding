@@ -53,7 +53,15 @@ function RoleDashboardRedirect() {
     );
   }
   if (!user) return <Navigate to="/login" replace />;
-  return <Navigate to={getDashboardPath(user.role)} replace />;
+  return <Navigate to={getDashboardPath(user)} replace />;
+}
+
+function TraineeDashboardGate() {
+  const { user } = useAuth();
+  if (user?.department?.code === 'TECHNOLOGY') {
+    return <Navigate to="/tech/dashboard" replace />;
+  }
+  return <DashboardPage />;
 }
 
 export default function App() {
@@ -105,7 +113,7 @@ export default function App() {
                 path="/trainee/dashboard"
                 element={
                   <ProtectedRoute roles={['TRAINEE']}>
-                    <DashboardPage />
+                    <TraineeDashboardGate />
                   </ProtectedRoute>
                 }
               />

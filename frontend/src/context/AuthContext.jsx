@@ -3,7 +3,10 @@ import { api } from '../api/client';
 
 const AuthContext = createContext(null);
 
-export function getDashboardPath(role) {
+export function getDashboardPath(roleOrUser, departmentCode) {
+  const role = typeof roleOrUser === 'object' ? roleOrUser?.role : roleOrUser;
+  const deptCode = typeof roleOrUser === 'object' ? roleOrUser?.department?.code : departmentCode;
+
   switch (role) {
     case 'SUPER_ADMIN':
       return '/super-admin/dashboard';
@@ -12,7 +15,7 @@ export function getDashboardPath(role) {
     case 'TRAINER_MANAGER':
       return '/trainer/dashboard';
     case 'TRAINEE':
-      return '/trainee/dashboard';
+      return deptCode === 'TECHNOLOGY' ? '/tech/dashboard' : '/trainee/dashboard';
     default:
       return '/';
   }

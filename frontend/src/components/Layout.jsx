@@ -143,15 +143,18 @@ export function Layout() {
     if (link) navigate(link);
   };
 
-  const isTechTrainee = user?.role === 'TRAINEE' && user?.department?.code === 'TECHNOLOGY';
+  const isTechUser = user?.department?.code === 'TECHNOLOGY';
+  const isTechTrainee = user?.role === 'TRAINEE' && isTechUser;
+  const isTechManager = user?.role === 'TRAINER_MANAGER' && isTechUser;
   const visibleNav = NAV_ITEMS.filter((item) => {
     if (!item.roles.includes(user?.role)) return false;
     if (item.techOnly && user?.role === 'TRAINEE' && !isTechTrainee) return false;
-    if (item.hideForTechTrainee && isTechTrainee) return false;
+    if (item.techOnly && user?.role === 'TRAINER_MANAGER' && !isTechManager) return false;
+    if (item.hideForTechTrainee && (isTechTrainee || isTechManager)) return false;
     return true;
   }).map((item) =>
     item.key === 'dashboard'
-      ? { ...item, to: isTechTrainee ? '/tech/dashboard' : getDashboardPath(user?.role) }
+      ? { ...item, to: getDashboardPath(user) }
       : item
   );
 
