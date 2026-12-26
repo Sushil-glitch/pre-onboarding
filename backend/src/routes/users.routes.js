@@ -335,19 +335,22 @@ router.patch(
     }
     if (rest.trainerId && rest.trainerId !== prev?.trainerId) {
       const mgr = await prisma.user.findUnique({ where: { id: rest.trainerId }, select: { fullName: true } });
+      const mgrName = mgr?.fullName || 'your assigned manager';
       await createNotification({
         userId: user.id,
         title: 'Manager Assigned',
-        message: `${mgr?.fullName || 'A manager'} has been assigned as your manager by HR.`,
+        message: `You have been assigned under ${mgrName}. They will be managing your pre-onboarding.`,
         type: 'TRAINING',
         link: '/dashboard',
+        sendEmail: true,
       });
       await createNotification({
         userId: rest.trainerId,
-        title: 'New Employee Assigned',
-        message: `${user.fullName} (${user.employeeCode}) has been assigned to you by HR.`,
+        title: 'New Candidate Assigned',
+        message: `You have been assigned to manage ${user.fullName} (${user.employeeCode}).`,
         type: 'TRAINING',
         link: '/employees',
+        sendEmail: true,
       });
     }
     await logActivity({ userId: req.user.id, action: 'USER_UPDATED', entityType: 'User', entityId: user.id });
@@ -383,19 +386,21 @@ router.patch(
       userId: user.id,
       title: assignedMgrName ? 'Department & Manager Assigned' : 'Department Allocated',
       message: assignedMgrName
-        ? `You have been allocated to ${dept.name} and assigned to manager ${assignedMgrName}.`
+        ? `You have been assigned under ${assignedMgrName} in the ${dept.name} department. They will be managing your pre-onboarding.`
         : `You have been allocated to the ${dept.name} department.`,
       type: 'TRAINING',
       link: '/modules',
+      sendEmail: true,
     });
 
     if (user.trainerId) {
       await createNotification({
         userId: user.trainerId,
-        title: 'New Trainee Assigned',
-        message: `${user.fullName} (${user.employeeCode}) has been assigned to you in ${dept.name}.`,
+        title: 'New Candidate Assigned',
+        message: `You have been assigned to manage ${user.fullName} (${user.employeeCode}) in ${dept.name}.`,
         type: 'TRAINING',
         link: '/employees',
+        sendEmail: true,
       });
     }
 
@@ -491,7 +496,7 @@ router.patch(
           : `Your onboarding status was updated to ${onboardingStatus.replace(/_/g, ' ')}.`,
       type: 'ONBOARDING',
       link: '/dashboard',
-      sendEmail: false,
+      sendEmail: true,
     });
 
     if (['ONBOARDING_APPROVED', 'REJECTED'].includes(onboardingStatus) && updated.trainerId) {
@@ -501,7 +506,7 @@ router.patch(
         message: `Super Admin marked ${updated.fullName} as ${onboardingStatus === 'ONBOARDING_APPROVED' ? 'PASSED (Approved)' : 'FAILED (Not Cleared)'}.`,
         type: 'ONBOARDING',
         link: '/employees',
-        sendEmail: false,
+        sendEmail: true,
       });
     }
 

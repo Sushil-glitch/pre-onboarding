@@ -198,6 +198,7 @@ router.post(
             message: `${req.user.fullName} uploaded "${mod.title}". Open Training Modules to start.`,
             type: 'TRAINING',
             link: '/modules',
+            sendEmail: true,
           })
         )
       );
@@ -339,6 +340,7 @@ router.post(
       message: `You have been assigned the module "${mod.title}".`,
       type: 'TRAINING',
       link: '/modules',
+      sendEmail: true,
     });
 
     res.status(201).json({ success: true, data: assignment });
@@ -403,6 +405,7 @@ router.post(
         message: `${req.user.fullName} completed "${mod.title}".`,
         type: 'TRAINING',
         link: '/employees',
+        sendEmail: true,
       });
     }
 

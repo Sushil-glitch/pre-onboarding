@@ -182,7 +182,7 @@ router.post(
         title: 'New Pitching Practice Attempt',
         message: `${req.user.fullName} completed "${scenario.title}" (AI Score: ${scoreResult.autoScore}/100).`,
         link: '/pitching-practice',
-        sendEmail: false,
+        sendEmail: true,
       });
     }
 
@@ -270,7 +270,7 @@ router.patch(
       title: 'Pitching Practice Reviewed',
       message: `${req.user.fullName} reviewed "${existing.scenario.title}" (Trainer Score: ${req.body.trainerScore}/100).`,
       link: '/pitching-practice',
-      sendEmail: false,
+      sendEmail: true,
     });
 
     res.json({ success: true, data: updated });
@@ -350,7 +350,7 @@ router.post(
         title: 'New Workbook Practice Log',
         message: `${req.user.fullName} logged a practice call for "${lead.companyName}" (${req.body.outcome.replace(/_/g, ' ')}).`,
         link: '/pitching-practice',
-        sendEmail: false,
+        sendEmail: true,
       });
     }
 

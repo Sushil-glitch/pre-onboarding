@@ -34,10 +34,15 @@ async function createNotification({ userId, title, message, type = 'INFO', link 
   });
 
   if (shouldSendEmail && transporter) {
-    const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (user?.email) {
-      await sendEmail({ to: user.email, subject: `[OnboardPro] ${title}`, text: message });
-    }
+    prisma.user
+      .findUnique({ where: { id: userId }, select: { email: true } })
+      .then((user) => {
+        if (user?.email) {
+          return sendEmail({ to: user.email, subject: `[OnboardPro] ${title}`, text: message });
+        }
+        return false;
+      })
+      .catch(() => {});
   }
 
   return notif;
