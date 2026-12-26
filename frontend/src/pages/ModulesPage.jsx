@@ -16,6 +16,7 @@ export function ModulesPage() {
   const [trainees, setTrainees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
+  const [deptFilter, setDeptFilter] = useState('ALL');
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', content: '', durationMinutes: 30, departmentId: '' });
   const [assignModal, setAssignModal] = useState(null);
@@ -188,9 +189,42 @@ export function ModulesPage() {
         </form>
       )}
 
+      <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => setDeptFilter('ALL')}
+          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+            deptFilter === 'ALL' ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+          }`}
+        >
+          All Tracks ({modules.length})
+        </button>
+        {departments.map((d) => {
+          const count = modules.filter((m) => m.departmentId === d.id).length;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => {
+                setDeptFilter(d.id);
+                const first = modules.find((m) => m.departmentId === d.id);
+                if (first) setSelected(first);
+              }}
+              className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                deptFilter === d.id ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {d.name} ({count})
+            </button>
+          );
+        })}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="space-y-2">
-          {modules.map((m) => (
+        <div className="space-y-2 max-h-[68vh] overflow-y-auto pr-1">
+          {modules
+            .filter((m) => deptFilter === 'ALL' || m.departmentId === deptFilter)
+            .map((m) => (
             <button
               key={m.id}
               onClick={() => setSelected(m)}
