@@ -33,6 +33,7 @@ export function CallAuditsPage() {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [progressSec, setProgressSec] = useState(0);
   const [lastResult, setLastResult] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [reviewModal, setReviewModal] = useState(null);
   const [reviewForm, setReviewForm] = useState({ trainerScore: 85, trainerFeedback: '' });
 
@@ -55,35 +56,42 @@ export function CallAuditsPage() {
 
   const handleCreateScenario = async (e) => {
     e.preventDefault();
-    const res = await api.post('/call-audits/scenarios', {
-      title: createForm.title,
-      description: createForm.description,
-      callType: createForm.callType,
-      departmentId: createForm.departmentId || departments[0]?.id,
-      durationSeconds: Number(createForm.durationSeconds),
-      transcript: createForm.transcriptText.split('\n').filter(Boolean).map((line, i) => ({
-        speaker: i % 2 === 0 ? 'Agent' : 'Customer',
-        timestamp: `00:${String(i * 12 + 2).padStart(2, '0')}`,
-        text: line,
-      })),
-      checklistItems: [
-        {
-          id: 'c1',
-          criterion: createForm.criterion,
-          category: 'Process Compliance',
-          weight: 100,
-          expectedPass: Boolean(createForm.expectedPass),
-        },
-      ],
-    });
-    toast('Call audit scenario created');
-    setShowCreate(false);
-    setActiveScenario(res.data);
-    load();
+    try {
+      const res = await api.post('/call-audits/scenarios', {
+        title: createForm.title,
+        description: createForm.description,
+        callType: createForm.callType,
+        departmentId: createForm.departmentId || departments[0]?.id,
+        durationSeconds: Number(createForm.durationSeconds),
+        transcript: createForm.transcriptText.split('\n').filter(Boolean).map((line, i) => ({
+          speaker: i % 2 === 0 ? 'Agent' : 'Customer',
+          timestamp: `00:${String(i * 12 + 2).padStart(2, '0')}`,
+          text: line,
+        })),
+        checklistItems: [
+          {
+            id: 'c1',
+            criterion: createForm.criterion,
+            category: 'Process Compliance',
+            weight: 100,
+            expectedPass: Boolean(createForm.expectedPass),
+          },
+        ],
+      });
+      toast('Call audit scenario created');
+      setShowCreate(false);
+      setActiveScenario(res.data);
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to create scenario', 'error');
+    }
   };
 
   useEffect(() => {
     load();
+    const onSync = () => load();
+    window.addEventListener('app:sync', onSync);
+    return () => window.removeEventListener('app:sync', onSync);
   }, []);
 
   useEffect(() => {
@@ -102,25 +110,37 @@ export function CallAuditsPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = await api.post(`/call-audits/scenarios/${activeScenario.id}/submit`, {
-      checklistResponses: responses,
-      notes,
-    });
-    setLastResult(res.data);
-    setNotes('');
-    toast(`Call audit submitted (${res.data.autoScore}%)`);
-    load();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const res = await api.post(`/call-audits/scenarios/${activeScenario.id}/submit`, {
+        checklistResponses: responses,
+        notes,
+      });
+      setLastResult(res.data);
+      setNotes('');
+      toast(`Call audit submitted (${res.data.autoScore}%)`);
+      load();
+    } catch (err) {
+      toast(err.message || 'Submission failed', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReview = async (e) => {
     e.preventDefault();
-    await api.patch(`/call-audits/submissions/${reviewModal.id}/review`, {
-      trainerScore: Number(reviewForm.trainerScore),
-      trainerFeedback: reviewForm.trainerFeedback,
-    });
-    toast('Call audit review saved');
-    setReviewModal(null);
-    load();
+    try {
+      await api.patch(`/call-audits/submissions/${reviewModal.id}/review`, {
+        trainerScore: Number(reviewForm.trainerScore),
+        trainerFeedback: reviewForm.trainerFeedback,
+      });
+      toast('Call audit review saved');
+      setReviewModal(null);
+      load();
+    } catch (err) {
+      toast(err.message || 'Review failed', 'error');
+    }
   };
 
   if (loading) return <Loader label="Loading call audit scenarios..." />;
@@ -185,6 +205,7 @@ export function CallAuditsPage() {
                   onChange={(e) => {
                     setActiveScenario(scenarios.find((s) => s.id === e.target.value));
                     setResponses({});
+                    setNotes('');
                     setLastResult(null);
                     setProgressSec(0);
                     setPlaying(false);

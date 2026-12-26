@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
 
 export function DepartmentsPage() {
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const isSuperAdmin = user.role === 'SUPER_ADMIN';
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({ name: '', code: '', description: '' });
   const [error, setError] = useState('');
 
@@ -15,6 +21,7 @@ export function DepartmentsPage() {
     api
       .get('/departments')
       .then((res) => setDepartments(res.data))
+      .catch((err) => toast(err.message || 'Failed to load departments', 'error'))
       .finally(() => setLoading(false));
   };
 
@@ -26,12 +33,30 @@ export function DepartmentsPage() {
     e.preventDefault();
     setError('');
     try {
-      await api.post('/departments', form);
+      if (editing) {
+        await api.patch(`/departments/${editing.id}`, form);
+        toast('Department updated');
+      } else {
+        await api.post('/departments', form);
+        toast('Department created');
+      }
       setForm({ name: '', code: '', description: '' });
+      setEditing(null);
       setShowForm(false);
       load();
     } catch (err) {
       setError(err.message);
+    }
+  };
+
+  const handleDelete = async (dept) => {
+    if (!window.confirm(`Delete department "${dept.name}"?`)) return;
+    try {
+      await api.delete(`/departments/${dept.id}`);
+      toast('Department deleted');
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to delete department', 'error');
     }
   };
 
@@ -89,7 +114,7 @@ export function DepartmentsPage() {
         </form>
       )}
 
-      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-lg overflow-x-auto">
         <table className="w-full text-xs text-left">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
             <tr>
@@ -99,6 +124,7 @@ export function DepartmentsPage() {
               <th className="px-4 py-2.5 font-medium">Modules</th>
               <th className="px-4 py-2.5 font-medium">Assessments</th>
               <th className="px-4 py-2.5 font-medium">Description</th>
+              <th className="px-4 py-2.5 font-medium text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -110,6 +136,28 @@ export function DepartmentsPage() {
                 <td className="px-4 py-3">{d._count?.trainingModules ?? 0}</td>
                 <td className="px-4 py-3">{d._count?.assessments ?? 0}</td>
                 <td className="px-4 py-3 text-slate-500">{d.description || '—'}</td>
+                <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                  <button
+                    onClick={() => {
+                      setEditing(d);
+                      setForm({ name: d.name, code: d.code, description: d.description || '' });
+                      setShowForm(true);
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Edit
+                  </button>
+                  {isSuperAdmin && (
+                    <button
+                      onClick={() => handleDelete(d)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-200 hover:bg-rose-50 text-rose-700"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Delete
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>

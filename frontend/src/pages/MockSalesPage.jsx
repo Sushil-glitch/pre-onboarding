@@ -29,6 +29,7 @@ export function MockSalesPage() {
   const [objectionResponses, setObjectionResponses] = useState({});
   const [branchChoices, setBranchChoices] = useState({});
   const [submittedResult, setSubmittedResult] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [reviewModal, setReviewModal] = useState(null);
   const [reviewForm, setReviewForm] = useState({ trainerScore: 85, trainerFeedback: '' });
 
@@ -51,50 +52,69 @@ export function MockSalesPage() {
 
   const handleCreateScenario = async (e) => {
     e.preventDefault();
-    const res = await api.post('/mock-sales/scenarios', {
-      title: createForm.title,
-      description: createForm.description,
-      customerPersona: createForm.customerPersona,
-      objections: [createForm.objection],
-      evaluationCriteria: [{ id: 'e1', criterion: 'Discovery & Objection Handling', maxPoints: 100 }],
-      idealPitch: createForm.idealPitch,
-      departmentId: createForm.departmentId || departments[0]?.id,
-    });
-    toast('Mock sales scenario created');
-    setShowCreate(false);
-    setActive(res.data);
-    load();
+    try {
+      const res = await api.post('/mock-sales/scenarios', {
+        title: createForm.title,
+        description: createForm.description,
+        customerPersona: createForm.customerPersona,
+        objections: [createForm.objection],
+        evaluationCriteria: [{ id: 'e1', criterion: 'Discovery & Objection Handling', maxPoints: 100 }],
+        idealPitch: createForm.idealPitch,
+        departmentId: createForm.departmentId || departments[0]?.id,
+      });
+      toast('Mock sales scenario created');
+      setShowCreate(false);
+      setActive(res.data);
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to create scenario', 'error');
+    }
   };
 
   useEffect(() => {
     load();
+    const onSync = () => load();
+    window.addEventListener('app:sync', onSync);
+    return () => window.removeEventListener('app:sync', onSync);
   }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const branchPath = Object.entries(branchChoices).map(([nodeId, optionIndex]) => ({ nodeId, optionIndex }));
-    const res = await api.post(`/mock-sales/scenarios/${active.id}/submit`, {
-      pitchResponse,
-      objectionResponses,
-      branchPath,
-    });
-    setSubmittedResult(res.data);
-    setPitchResponse('');
-    setObjectionResponses({});
-    setBranchChoices({});
-    toast('Mock sales pitch submitted');
-    load();
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const branchPath = Object.entries(branchChoices).map(([nodeId, optionIndex]) => ({ nodeId, optionIndex }));
+      const res = await api.post(`/mock-sales/scenarios/${active.id}/submit`, {
+        pitchResponse,
+        objectionResponses,
+        branchPath,
+      });
+      setSubmittedResult(res.data);
+      setPitchResponse('');
+      setObjectionResponses({});
+      setBranchChoices({});
+      toast('Mock sales pitch submitted');
+      load();
+    } catch (err) {
+      toast(err.message || 'Submission failed', 'error');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleReview = async (e) => {
     e.preventDefault();
-    await api.patch(`/mock-sales/submissions/${reviewModal.id}/review`, {
-      trainerScore: Number(reviewForm.trainerScore),
-      trainerFeedback: reviewForm.trainerFeedback,
-    });
-    toast('Mock sales review saved');
-    setReviewModal(null);
-    load();
+    try {
+      await api.patch(`/mock-sales/submissions/${reviewModal.id}/review`, {
+        trainerScore: Number(reviewForm.trainerScore),
+        trainerFeedback: reviewForm.trainerFeedback,
+      });
+      toast('Mock sales review saved');
+      setReviewModal(null);
+      load();
+    } catch (err) {
+      toast(err.message || 'Review failed', 'error');
+    }
   };
 
   if (loading) return <Loader label="Loading mock sales scenarios..." />;
@@ -154,6 +174,8 @@ export function MockSalesPage() {
                     setActive(scenarios.find((s) => s.id === e.target.value));
                     setSubmittedResult(null);
                     setBranchChoices({});
+                    setPitchResponse('');
+                    setObjectionResponses({});
                   }}
                   className="max-w-xs w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-md bg-white truncate"
                 >
@@ -242,10 +264,11 @@ export function MockSalesPage() {
 
             <button
               type="submit"
-              className="w-full py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md inline-flex items-center justify-center gap-1.5"
+              disabled={submitting}
+              className="w-full py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-medium rounded-md inline-flex items-center justify-center gap-1.5"
             >
               <Send className="h-3.5 w-3.5" />
-              Submit Mock Sales Pitch
+              {submitting ? 'Submitting...' : 'Submit Mock Sales Pitch'}
             </button>
           </form>
         </div>

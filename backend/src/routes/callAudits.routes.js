@@ -143,9 +143,30 @@ router.post(
     });
 
     if (req.user.role === 'TRAINEE' && ['NOT_STARTED', 'TRAINING_IN_PROGRESS'].includes(req.user.onboardingStatus)) {
-      await prisma.user.update({
-        where: { id: req.user.id },
-        data: { onboardingStatus: 'PRACTICE_IN_PROGRESS' },
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: req.user.id },
+          data: { onboardingStatus: 'PRACTICE_IN_PROGRESS' },
+        }),
+        prisma.statusHistory.create({
+          data: {
+            userId: req.user.id,
+            changedById: req.user.id,
+            fromStatus: req.user.onboardingStatus,
+            toStatus: 'PRACTICE_IN_PROGRESS',
+            reason: `Submitted call audit "${scenario.title}"`,
+          },
+        }),
+      ]);
+    }
+
+    if (req.user.trainerId) {
+      await createNotification({
+        userId: req.user.trainerId,
+        title: 'Call Audit Submitted',
+        message: `${req.user.fullName} submitted "${scenario.title}" (Auto-score: ${autoScore}%).`,
+        type: 'TRAINING',
+        link: '/call-audits',
       });
     }
 

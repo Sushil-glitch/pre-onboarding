@@ -181,6 +181,14 @@ router.get(
     });
 
     if (!user) throw new AppError('User not found', 404);
+    if (
+      req.user.role === 'TRAINER_MANAGER' &&
+      !isSelf &&
+      user.trainerId !== req.user.id &&
+      (!req.user.departmentId || user.departmentId !== req.user.departmentId)
+    ) {
+      throw new AppError('Insufficient permissions for this trainee record', 403);
+    }
     res.json({ success: true, data: user });
   })
 );
@@ -279,6 +287,24 @@ router.patch(
       link: '/modules',
     });
 
+    if (user.trainerId) {
+      await createNotification({
+        userId: user.trainerId,
+        title: 'New Trainee Assigned',
+        message: `${user.fullName} (${user.employeeCode}) has been assigned to you in ${dept.name}.`,
+        type: 'TRAINING',
+        link: '/employees',
+      });
+    }
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'DEPARTMENT_ALLOCATED',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { departmentId: dept.id, trainerId: user.trainerId },
+    });
+
     res.json({ success: true, data: user });
   })
 );
@@ -296,6 +322,14 @@ router.patch(
 
     const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
     if (!existing) throw new AppError('User not found', 404);
+
+    if (
+      req.user.role === 'TRAINER_MANAGER' &&
+      existing.trainerId !== req.user.id &&
+      (!req.user.departmentId || existing.departmentId !== req.user.departmentId)
+    ) {
+      throw new AppError('Insufficient permissions to update this trainee', 403);
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       const user = await tx.user.update({
@@ -350,6 +384,24 @@ router.patch(
       link: '/dashboard',
       sendEmail: true,
     });
+
+    if (onboardingStatus === 'READY_FOR_ONBOARDING') {
+      const hrUsers = await prisma.user.findMany({
+        where: { role: { in: ['HR', 'SUPER_ADMIN'] }, accountStatus: 'ACTIVE' },
+        select: { id: true },
+      });
+      await Promise.all(
+        hrUsers.map((hr) =>
+          createNotification({
+            userId: hr.id,
+            title: 'Trainee Ready for Final Approval',
+            message: `${updated.fullName} (${updated.employeeCode}) was marked Ready for Onboarding by ${req.user.fullName}.`,
+            type: 'ONBOARDING',
+            link: '/employees',
+          })
+        )
+      );
+    }
 
     res.json({ success: true, data: updated });
   })

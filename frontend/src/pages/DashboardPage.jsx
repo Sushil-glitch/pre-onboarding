@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, CartesianGrid, LineChart, Line } from 'recharts';
 import { Users, CheckCircle2, Clock, AlertTriangle, BookOpen, Award } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
 import { Badge } from '../components/Badge';
 
@@ -22,15 +23,35 @@ function StatBox({ label, value, icon: Icon }) {
 
 export function DashboardPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
+  const loadDashboard = useCallback((silent = false) => {
+    if (!silent) setLoading(true);
     api
       .get('/analytics/dashboard')
       .then((res) => setData(res.data))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((err) => {
+        if (!silent) toast(err.message || 'Failed to load dashboard', 'error');
+      })
+      .finally(() => {
+        if (!silent) setLoading(false);
+      });
+  }, [toast]);
+
+  useEffect(() => {
+    loadDashboard(false);
+    const onSync = () => loadDashboard(true);
+    window.addEventListener('app:sync', onSync);
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') loadDashboard(true);
+    }, 10000);
+    return () => {
+      window.removeEventListener('app:sync', onSync);
+      clearInterval(interval);
+    };
+  }, [loadDashboard]);
 
   if (loading) return <Loader label="Loading dashboard metrics..." />;
   if (!data) return <p className="text-sm text-slate-500">Unable to load dashboard.</p>;
@@ -81,14 +102,19 @@ export function DashboardPage() {
 
   const s = data.summary;
   const downloadReport = async () => {
-    const csv = await api.get('/analytics/performance/csv');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'performance-report.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const csv = await api.get('/analytics/performance/csv');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'performance-report.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Performance CSV exported');
+    } catch (err) {
+      toast(err.message || 'Failed to export CSV', 'error');
+    }
   };
 
   return (

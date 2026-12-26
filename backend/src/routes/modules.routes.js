@@ -8,6 +8,7 @@ const { authenticate, authorize } = require('../middleware/auth');
 const { upload } = require('../middleware/upload');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
+const { recordStatusChange } = require('../utils/audit');
 
 function extractTextFromPdfBuffer(buffer) {
   const raw = buffer.toString('latin1');
@@ -355,10 +356,21 @@ router.post(
     });
 
     if (req.user.role === 'TRAINEE' && req.user.onboardingStatus === 'NOT_STARTED') {
-      await prisma.user.update({
-        where: { id: req.user.id },
-        data: { onboardingStatus: 'TRAINING_IN_PROGRESS' },
-      });
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: req.user.id },
+          data: { onboardingStatus: 'TRAINING_IN_PROGRESS' },
+        }),
+        prisma.statusHistory.create({
+          data: {
+            userId: req.user.id,
+            changedById: req.user.id,
+            fromStatus: 'NOT_STARTED',
+            toStatus: 'TRAINING_IN_PROGRESS',
+            reason: `Started/completed module "${mod.title}"`,
+          },
+        }),
+      ]);
     }
 
     res.json({ success: true, data: progress });

@@ -275,4 +275,102 @@ describe('OnboardPro Full Module-by-Module Integration Tests', () => {
     assert.equal(notifs.status, 200);
     assert.ok(notifs.body.data.notifications.length >= 3);
   });
+
+  it('Regression: Trainer isolation, StatusHistory logging, manual evaluation sync, and HR notification', async () => {
+    const salesTrainerLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'trainer.sales.ae@gmail.com', password: 'trainer@123' });
+    assert.equal(salesTrainerLogin.status, 200);
+    const salesTrainerToken = salesTrainerLogin.body.data.token;
+
+    // Cross-department trainer should get 403 on Call Audit trainee profile & onboarding update
+    const forbiddenProfile = await request(app)
+      .get(`/api/v1/users/${ids.trainee}`)
+      .set('Authorization', `Bearer ${salesTrainerToken}`);
+    assert.equal(forbiddenProfile.status, 403);
+
+    const forbiddenOnboard = await request(app)
+      .patch(`/api/v1/users/${ids.trainee}/onboarding`)
+      .set('Authorization', `Bearer ${salesTrainerToken}`)
+      .send({ onboardingStatus: 'READY_FOR_ONBOARDING' });
+    assert.equal(forbiddenOnboard.status, 403);
+
+    // Trainer cannot grant final ONBOARDING_APPROVED
+    const trainerApprove = await request(app)
+      .patch(`/api/v1/users/${ids.trainee}/onboarding`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ onboardingStatus: 'ONBOARDING_APPROVED' });
+    assert.equal(trainerApprove.status, 403);
+
+    // Trainer can mark trainee READY_FOR_ONBOARDING and HR receives notification
+    const trainerReady = await request(app)
+      .patch(`/api/v1/users/${ids.trainee}/onboarding`)
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({ onboardingStatus: 'READY_FOR_ONBOARDING', onboardingNotes: 'Verified by trainer' });
+    assert.equal(trainerReady.status, 200);
+
+    const hrNotifs = await request(app)
+      .get('/api/v1/notifications')
+      .set('Authorization', `Bearer ${tokens.hr}`);
+    assert.equal(hrNotifs.status, 200);
+    assert.ok(hrNotifs.body.data.notifications.some((n) => n.title === 'Trainee Ready for Final Approval'));
+
+    // Descriptive Final assessment -> manual evaluation -> UNDER_REVIEW + StatusHistory
+    const descAss = await request(app)
+      .post('/api/v1/assessments')
+      .set('Authorization', `Bearer ${tokens.manager}`)
+      .send({
+        title: 'Descriptive Final Exam',
+        description: 'Manual eval test',
+        type: 'FINAL',
+        departmentId: ids.departmentId,
+        durationMinutes: 10,
+        passingScore: 70,
+        maxAttempts: 3,
+        questions: [
+          {
+            questionType: 'DESCRIPTIVE',
+            category: 'Communication',
+            prompt: 'Explain call disclosure.',
+            options: [],
+            points: 100,
+          },
+        ],
+      });
+    assert.equal(descAss.status, 201);
+    const descAssId = descAss.body.data.id;
+
+    try {
+      const startDesc = await request(app)
+        .post(`/api/v1/assessments/${descAssId}/start`)
+        .set('Authorization', `Bearer ${tokens.trainee}`);
+      assert.equal(startDesc.status, 201);
+      const attemptId = startDesc.body.data.attempt.id;
+      const qId = startDesc.body.data.assessment.questions[0].id;
+
+      const submitDesc = await request(app)
+        .post(`/api/v1/assessments/attempts/${attemptId}/submit`)
+        .set('Authorization', `Bearer ${tokens.trainee}`)
+        .send({ answers: { [qId]: 'Always disclose recording at start of call.' } });
+      assert.equal(submitDesc.status, 200);
+      assert.equal(submitDesc.body.data.manualEvaluationPending, true);
+
+      const evalRes = await request(app)
+        .patch(`/api/v1/assessments/attempts/${attemptId}/evaluate`)
+        .set('Authorization', `Bearer ${tokens.manager}`)
+        .send({ score: 88, evaluationNotes: 'Clear and accurate explanation.' });
+      assert.equal(evalRes.status, 200);
+      assert.equal(evalRes.body.data.status, 'EVALUATED');
+      assert.equal(evalRes.body.data.passed, true);
+
+      const profileRes = await request(app)
+        .get(`/api/v1/users/${ids.trainee}`)
+        .set('Authorization', `Bearer ${tokens.hr}`);
+      assert.equal(profileRes.status, 200);
+      assert.ok(profileRes.body.data.statusHistory.length >= 2);
+    } finally {
+      await prisma.assessment.delete({ where: { id: descAssId } }).catch(() => {});
+      await prisma.notification.deleteMany({ where: { userId: ids.hr } }).catch(() => {});
+    }
+  });
 });

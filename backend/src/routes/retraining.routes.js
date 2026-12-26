@@ -47,21 +47,38 @@ router.post(
   authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   validate(createRetrainingSchema),
   asyncHandler(async (req, res) => {
-    const item = await prisma.retrainingAssignment.create({
-      data: {
-        traineeId: req.body.traineeId,
-        assignedById: req.user.id,
-        moduleId: req.body.moduleId || null,
-        reason: req.body.reason,
-        targetScore: req.body.targetScore ?? null,
-        dueDate: req.body.dueDate ? new Date(req.body.dueDate) : null,
-      },
-      include: { trainee: { select: { id: true, fullName: true } }, module: { select: { id: true, title: true } } },
-    });
+    const trainee = await prisma.user.findUnique({ where: { id: req.body.traineeId }, select: { onboardingStatus: true } });
+    if (!trainee) throw new AppError('Trainee not found', 404);
 
-    await prisma.user.update({
-      where: { id: req.body.traineeId },
-      data: { onboardingStatus: 'RETRAINING_REQUIRED' },
+    const item = await prisma.$transaction(async (tx) => {
+      const created = await tx.retrainingAssignment.create({
+        data: {
+          traineeId: req.body.traineeId,
+          assignedById: req.user.id,
+          moduleId: req.body.moduleId || null,
+          reason: req.body.reason,
+          targetScore: req.body.targetScore ?? null,
+          dueDate: req.body.dueDate ? new Date(req.body.dueDate) : null,
+        },
+        include: { trainee: { select: { id: true, fullName: true } }, module: { select: { id: true, title: true } } },
+      });
+
+      await tx.user.update({
+        where: { id: req.body.traineeId },
+        data: { onboardingStatus: 'RETRAINING_REQUIRED' },
+      });
+
+      await tx.statusHistory.create({
+        data: {
+          userId: req.body.traineeId,
+          changedById: req.user.id,
+          fromStatus: trainee.onboardingStatus,
+          toStatus: 'RETRAINING_REQUIRED',
+          reason: `Retraining assigned: ${req.body.reason}`,
+        },
+      });
+
+      return created;
     });
 
     await createNotification({
@@ -80,19 +97,45 @@ router.patch(
   '/:id/status',
   validate(updateStatusSchema),
   asyncHandler(async (req, res) => {
-    const existing = await prisma.retrainingAssignment.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.retrainingAssignment.findUnique({
+      where: { id: req.params.id },
+      include: { trainee: { select: { fullName: true, onboardingStatus: true } } },
+    });
     if (!existing) throw new AppError('Retraining assignment not found', 404);
     if (req.user.role === 'TRAINEE' && existing.traineeId !== req.user.id) throw new AppError('Access denied', 403);
 
-    const updated = await prisma.retrainingAssignment.update({
-      where: { id: req.params.id },
-      data: { status: req.body.status, completedAt: req.body.status === 'COMPLETED' ? new Date() : null },
+    const updated = await prisma.$transaction(async (tx) => {
+      const resItem = await tx.retrainingAssignment.update({
+        where: { id: req.params.id },
+        data: { status: req.body.status, completedAt: req.body.status === 'COMPLETED' ? new Date() : null },
+      });
+
+      if (req.body.status === 'COMPLETED') {
+        await tx.user.update({
+          where: { id: existing.traineeId },
+          data: { onboardingStatus: 'ASSESSMENT_PENDING' },
+        });
+        await tx.statusHistory.create({
+          data: {
+            userId: existing.traineeId,
+            changedById: req.user.id,
+            fromStatus: existing.trainee.onboardingStatus,
+            toStatus: 'ASSESSMENT_PENDING',
+            reason: 'Completed assigned retraining',
+          },
+        });
+      }
+
+      return resItem;
     });
 
-    if (req.body.status === 'COMPLETED') {
-      await prisma.user.update({
-        where: { id: existing.traineeId },
-        data: { onboardingStatus: 'ASSESSMENT_PENDING' },
+    if (req.body.status === 'COMPLETED' && existing.assignedById !== req.user.id) {
+      await createNotification({
+        userId: existing.assignedById,
+        title: 'Retraining Completed',
+        message: `${existing.trainee.fullName} completed their retraining assignment.`,
+        type: 'RETRAINING',
+        link: '/feedback-retraining',
       });
     }
 

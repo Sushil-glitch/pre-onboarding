@@ -22,8 +22,10 @@ export function EmployeesPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const canManage = ['SUPER_ADMIN', 'HR'].includes(user.role);
+  const canUpdateOnboarding = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
   const [users, setUsers] = useState([]);
+  const [trainers, setTrainers] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -53,8 +55,8 @@ export function EmployeesPage() {
   const [onboardStatus, setOnboardStatus] = useState('ONBOARDING_APPROVED');
   const [onboardNotes, setOnboardNotes] = useState('');
 
-  const load = async (targetPage = page) => {
-    setLoading(true);
+  const load = async (targetPage = page, silent = false) => {
+    if (!silent) setLoading(true);
     const params = new URLSearchParams();
     params.set('page', String(targetPage));
     params.set('limit', '15');
@@ -64,12 +66,17 @@ export function EmployeesPage() {
     if (onboardingFilter) params.set('onboardingStatus', onboardingFilter);
 
     try {
-      const [uRes, dRes] = await Promise.all([api.get(`/users?${params.toString()}`), api.get('/departments')]);
+      const reqs = [api.get(`/users?${params.toString()}`), api.get('/departments')];
+      if (canManage) reqs.push(api.get('/users?role=TRAINER_MANAGER&limit=100'));
+      const [uRes, dRes, tRes] = await Promise.all(reqs);
       setUsers(uRes.data);
       setPagination(uRes.pagination || { total: uRes.data.length, totalPages: 1 });
       setDepartments(dRes.data);
+      if (tRes) setTrainers(tRes.data);
+    } catch (err) {
+      if (!silent) toast(err.message || 'Failed to load employees', 'error');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -77,7 +84,11 @@ export function EmployeesPage() {
     load(page);
   }, [roleFilter, deptFilter, onboardingFilter, page]);
 
-  const trainers = users.filter((u) => u.role === 'TRAINER_MANAGER');
+  useEffect(() => {
+    const onSync = () => load(page, true);
+    window.addEventListener('app:sync', onSync);
+    return () => window.removeEventListener('app:sync', onSync);
+  }, [page, roleFilter, deptFilter, onboardingFilter, search]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -95,35 +106,48 @@ export function EmployeesPage() {
 
   const handleAllocate = async (e) => {
     e.preventDefault();
-    await api.patch(`/users/${allocModal.id}/allocate-department`, {
-      departmentId: allocDeptId,
-      trainerId: allocTrainerId || null,
-    });
-    toast('Department & trainer allocated');
-    setAllocModal(null);
-    load(page);
+    try {
+      await api.patch(`/users/${allocModal.id}/allocate-department`, {
+        departmentId: allocDeptId,
+        trainerId: allocTrainerId || null,
+      });
+      toast('Department & trainer allocated');
+      setAllocModal(null);
+      load(page);
+    } catch (err) {
+      toast(err.message || 'Allocation failed', 'error');
+    }
   };
 
   const handleOnboarding = async (e) => {
     e.preventDefault();
-    await api.patch(`/users/${onboardModal.id}/onboarding`, {
-      onboardingStatus: onboardStatus,
-      onboardingNotes: onboardNotes,
-    });
-    toast('Onboarding status updated');
-    setOnboardModal(null);
-    load(page);
+    try {
+      await api.patch(`/users/${onboardModal.id}/onboarding`, {
+        onboardingStatus: onboardStatus,
+        onboardingNotes: onboardNotes,
+      });
+      toast('Onboarding status updated');
+      setOnboardModal(null);
+      load(page);
+    } catch (err) {
+      toast(err.message || 'Failed to update onboarding status', 'error');
+    }
   };
 
   const handleExportCsv = async () => {
-    const csv = await api.get('/users/export/csv');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'employees.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const csv = await api.get('/users/export/csv');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'employees.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Employees CSV exported');
+    } catch (err) {
+      toast(err.message || 'Export failed', 'error');
+    }
   };
 
   return (
@@ -237,7 +261,7 @@ export function EmployeesPage() {
                   <th className="px-4 py-2.5 font-medium">Department</th>
                   <th className="px-4 py-2.5 font-medium">Account</th>
                   <th className="px-4 py-2.5 font-medium">Onboarding</th>
-                  {canManage && <th className="px-4 py-2.5 font-medium text-right">Actions</th>}
+                  {canUpdateOnboarding && <th className="px-4 py-2.5 font-medium text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -251,30 +275,36 @@ export function EmployeesPage() {
                     <td className="px-4 py-3 text-slate-700">{u.department?.name || 'Unassigned'}</td>
                     <td className="px-4 py-3"><Badge value={u.accountStatus} /></td>
                     <td className="px-4 py-3"><Badge value={u.onboardingStatus} /></td>
-                    {canManage && (
+                    {canUpdateOnboarding && (
                       <td className="px-4 py-3 text-right space-x-2">
-                        <button
-                          onClick={() => {
-                            setAllocModal(u);
-                            setAllocDeptId(u.departmentId || (departments[0]?.id ?? ''));
-                            setAllocTrainerId(u.trainerId || '');
-                          }}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
-                        >
-                          <Building2 className="h-3 w-3" />
-                          Allocate
-                        </button>
+                        {canManage && (
+                          <button
+                            onClick={() => {
+                              setAllocModal(u);
+                              setAllocDeptId(u.departmentId || (departments[0]?.id ?? ''));
+                              setAllocTrainerId(u.trainerId || '');
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
+                          >
+                            <Building2 className="h-3 w-3" />
+                            Allocate
+                          </button>
+                        )}
                         {u.role === 'TRAINEE' && (
                           <button
                             onClick={() => {
                               setOnboardModal(u);
-                              setOnboardStatus(u.onboardingStatus);
+                              setOnboardStatus(
+                                !canManage && u.onboardingStatus === 'ONBOARDING_APPROVED'
+                                  ? 'READY_FOR_ONBOARDING'
+                                  : u.onboardingStatus
+                              );
                               setOnboardNotes(u.onboardingNotes || '');
                             }}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded bg-teal-50 border border-teal-200 hover:bg-teal-100 text-teal-800"
                           >
                             <UserCheck className="h-3 w-3" />
-                            Approval
+                            {canManage ? 'Approval' : 'Review Status'}
                           </button>
                         )}
                       </td>
@@ -333,7 +363,7 @@ export function EmployeesPage() {
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Status</label>
                 <select value={onboardStatus} onChange={(e) => setOnboardStatus(e.target.value)} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
-                  {ONBOARDING_OPTIONS.map((opt) => (
+                  {ONBOARDING_OPTIONS.filter((opt) => canManage || opt !== 'ONBOARDING_APPROVED').map((opt) => (
                     <option key={opt} value={opt}>{opt.replace(/_/g, ' ')}</option>
                   ))}
                 </select>

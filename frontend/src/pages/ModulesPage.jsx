@@ -41,38 +41,54 @@ export function ModulesPage() {
 
   useEffect(() => {
     load();
+    const onSync = () => load();
+    window.addEventListener('app:sync', onSync);
+    return () => window.removeEventListener('app:sync', onSync);
   }, []);
 
   const handleComplete = async (mod) => {
-    await api.post(`/modules/${mod.id}/progress`, { progressPercent: 100, completed: true });
-    const res = await api.get('/modules');
-    setModules(res.data);
-    setSelected(res.data.find((m) => m.id === mod.id));
+    try {
+      await api.post(`/modules/${mod.id}/progress`, { progressPercent: 100, completed: true });
+      const res = await api.get('/modules');
+      setModules(res.data);
+      setSelected(res.data.find((m) => m.id === mod.id));
+      toast('Module marked as completed');
+    } catch (err) {
+      toast(err.message || 'Failed to update progress', 'error');
+    }
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    await api.post('/modules', {
-      ...form,
-      durationMinutes: Number(form.durationMinutes),
-      departmentId: form.departmentId || null,
-    });
-    toast('Training module created');
-    setShowCreate(false);
-    setForm({ title: '', description: '', content: '', durationMinutes: 30, departmentId: '' });
-    load();
+    try {
+      await api.post('/modules', {
+        ...form,
+        durationMinutes: Number(form.durationMinutes),
+        departmentId: form.departmentId || null,
+      });
+      toast('Training module created');
+      setShowCreate(false);
+      setForm({ title: '', description: '', content: '', durationMinutes: 30, departmentId: '' });
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to create module', 'error');
+    }
   };
 
   const handleAssign = async (e) => {
     e.preventDefault();
-    await api.post(`/modules/${assignModal.id}/assign`, {
-      traineeId: assignForm.traineeId,
-      dueDate: assignForm.dueDate || null,
-      isMandatory: assignForm.isMandatory,
-    });
-    toast('Training module assigned to trainee');
-    setAssignModal(null);
-    setAssignForm({ traineeId: '', dueDate: '', isMandatory: true });
+    try {
+      await api.post(`/modules/${assignModal.id}/assign`, {
+        traineeId: assignForm.traineeId,
+        dueDate: assignForm.dueDate || null,
+        isMandatory: assignForm.isMandatory,
+      });
+      toast('Training module assigned to trainee');
+      setAssignModal(null);
+      setAssignForm({ traineeId: '', dueDate: '', isMandatory: true });
+    } catch (err) {
+      toast(err.message || 'Failed to assign module', 'error');
+    }
   };
 
   const handleBulkImport = async (e) => {

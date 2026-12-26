@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth, getDashboardPath } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
@@ -6,15 +7,16 @@ import { Loader } from './components/Loader';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { EmployeesPage } from './pages/EmployeesPage';
-import { DepartmentsPage } from './pages/DepartmentsPage';
-import { ModulesPage } from './pages/ModulesPage';
-import { CallAuditsPage } from './pages/CallAuditsPage';
-import { MockSalesPage } from './pages/MockSalesPage';
-import { AssessmentsPage } from './pages/AssessmentsPage';
-import { AttemptsPage } from './pages/AttemptsPage';
-import { FeedbackRetrainingPage } from './pages/FeedbackRetrainingPage';
+
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const EmployeesPage = lazy(() => import('./pages/EmployeesPage').then((m) => ({ default: m.EmployeesPage })));
+const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })));
+const ModulesPage = lazy(() => import('./pages/ModulesPage').then((m) => ({ default: m.ModulesPage })));
+const CallAuditsPage = lazy(() => import('./pages/CallAuditsPage').then((m) => ({ default: m.CallAuditsPage })));
+const MockSalesPage = lazy(() => import('./pages/MockSalesPage').then((m) => ({ default: m.MockSalesPage })));
+const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage })));
+const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ default: m.AttemptsPage })));
+const FeedbackRetrainingPage = lazy(() => import('./pages/FeedbackRetrainingPage').then((m) => ({ default: m.FeedbackRetrainingPage })));
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
@@ -48,7 +50,8 @@ export default function App() {
     <ToastProvider>
       <AuthProvider>
         <BrowserRouter>
-          <Routes>
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader label="Loading page..." /></div>}>
+            <Routes>
             {/* Public Homepage & Login */}
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -122,6 +125,7 @@ export default function App() {
 
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </ToastProvider>

@@ -26,7 +26,12 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [gradedResult, setGradedResult] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const timerRef = useRef(null);
+  const answersRef = useRef(answers);
+  const flaggedRef = useRef(flagged);
+  answersRef.current = answers;
+  flaggedRef.current = flagged;
 
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({
@@ -65,7 +70,14 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
     setActiveAttempt(null);
     setGradedResult(null);
     load();
-    return () => clearInterval(timerRef.current);
+    const onSync = () => {
+      if (!activeAttempt) load();
+    };
+    window.addEventListener('app:sync', onSync);
+    return () => {
+      clearInterval(timerRef.current);
+      window.removeEventListener('app:sync', onSync);
+    };
   }, [type]);
 
   useEffect(() => {
@@ -75,7 +87,7 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
       setSecondsLeft(diff);
       if (diff === 0) {
         clearInterval(timerRef.current);
-        handleSubmitAttempt();
+        handleSubmitAttempt(true);
       }
     };
     updateTimer();
@@ -110,13 +122,14 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
     }
   };
 
-  const handleSubmitAttempt = async () => {
-    if (!activeAttempt) return;
+  const handleSubmitAttempt = async (useRefs = false) => {
+    if (!activeAttempt || submitting) return;
+    setSubmitting(true);
     clearInterval(timerRef.current);
     try {
       const res = await api.post(`/assessments/attempts/${activeAttempt.id}/submit`, {
-        answers,
-        flaggedQuestions: flagged,
+        answers: useRefs ? answersRef.current : answers,
+        flaggedQuestions: useRefs ? flaggedRef.current : flagged,
       });
       setGradedResult(res.data);
       setActiveAttempt(null);
@@ -125,32 +138,39 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
       load();
     } catch (err) {
       setError(err.message);
+      toast(err.message || 'Failed to submit assessment', 'error');
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    await api.post('/assessments', {
-      title: createForm.title,
-      description: createForm.description,
-      type,
-      departmentId: createForm.departmentId || null,
-      durationMinutes: Number(createForm.durationMinutes),
-      passingScore: Number(createForm.passingScore),
-      maxAttempts: Number(createForm.maxAttempts),
-      questions: [
-        {
-          questionType: 'MCQ',
-          prompt: createForm.qPrompt,
-          options: [createForm.qOpt0, createForm.qOpt1, createForm.qOpt2, createForm.qOpt3],
-          correctOptionIndex: Number(createForm.qCorrect),
-          points: 100,
-        },
-      ],
-    });
-    toast('Assessment created');
-    setShowCreate(false);
-    load();
+    try {
+      await api.post('/assessments', {
+        title: createForm.title,
+        description: createForm.description,
+        type,
+        departmentId: createForm.departmentId || null,
+        durationMinutes: Number(createForm.durationMinutes),
+        passingScore: Number(createForm.passingScore),
+        maxAttempts: Number(createForm.maxAttempts),
+        questions: [
+          {
+            questionType: 'MCQ',
+            prompt: createForm.qPrompt,
+            options: [createForm.qOpt0, createForm.qOpt1, createForm.qOpt2, createForm.qOpt3],
+            correctOptionIndex: Number(createForm.qCorrect),
+            points: 100,
+          },
+        ],
+      });
+      toast('Assessment created');
+      setShowCreate(false);
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to create assessment', 'error');
+    }
   };
 
   if (loading) return <Loader label={`Loading ${type.toLowerCase()} assessments...`} />;
@@ -301,10 +321,11 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
                 </div>
                 <button
                   type="button"
-                  onClick={handleSubmitAttempt}
-                  className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
+                  disabled={submitting}
+                  onClick={() => handleSubmitAttempt(false)}
+                  className="px-4 py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-medium rounded-md"
                 >
-                  Submit Assessment
+                  {submitting ? 'Submitting...' : 'Submit Assessment'}
                 </button>
               </div>
             </div>

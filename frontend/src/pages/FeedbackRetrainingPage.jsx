@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { Loader } from '../components/Loader';
 import { Badge } from '../components/Badge';
 
 export function FeedbackRetrainingPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const isStaff = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
   const [tab, setTab] = useState('feedback');
@@ -36,29 +38,47 @@ export function FeedbackRetrainingPage() {
 
   useEffect(() => {
     load();
+    const onSync = () => load();
+    window.addEventListener('app:sync', onSync);
+    return () => window.removeEventListener('app:sync', onSync);
   }, []);
 
   const handleAddFeedback = async (e) => {
     e.preventDefault();
-    await api.post('/feedback', { ...fbForm, rating: Number(fbForm.rating) });
-    setFbForm({ traineeId: '', category: 'GENERAL', rating: 4, comment: '', actionRequired: false });
-    load();
+    try {
+      await api.post('/feedback', { ...fbForm, rating: Number(fbForm.rating) });
+      toast('Trainer feedback submitted');
+      setFbForm({ traineeId: '', category: 'GENERAL', rating: 4, comment: '', actionRequired: false });
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to submit feedback', 'error');
+    }
   };
 
   const handleAssignRetraining = async (e) => {
     e.preventDefault();
-    await api.post('/retraining', {
-      ...rtForm,
-      moduleId: rtForm.moduleId || null,
-      targetScore: Number(rtForm.targetScore),
-    });
-    setRtForm({ traineeId: '', moduleId: '', reason: '', targetScore: 80 });
-    load();
+    try {
+      await api.post('/retraining', {
+        ...rtForm,
+        moduleId: rtForm.moduleId || null,
+        targetScore: Number(rtForm.targetScore),
+      });
+      toast('Retraining assigned');
+      setRtForm({ traineeId: '', moduleId: '', reason: '', targetScore: 80 });
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to assign retraining', 'error');
+    }
   };
 
   const updateRetrainingStatus = async (id, status) => {
-    await api.patch(`/retraining/${id}/status`, { status });
-    load();
+    try {
+      await api.patch(`/retraining/${id}/status`, { status });
+      toast(`Retraining marked ${status.toLowerCase().replace('_', ' ')}`);
+      load();
+    } catch (err) {
+      toast(err.message || 'Failed to update status', 'error');
+    }
   };
 
   if (loading) return <Loader label="Loading feedback & retraining..." />;

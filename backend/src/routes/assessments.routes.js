@@ -254,13 +254,27 @@ router.post(
       },
     });
 
-    await prisma.user.updateMany({
-      where: {
-        id: req.body.traineeId,
-        onboardingStatus: { in: ['NOT_STARTED', 'TRAINING_IN_PROGRESS', 'PRACTICE_IN_PROGRESS'] },
-      },
-      data: { onboardingStatus: 'ASSESSMENT_PENDING' },
+    const targetTrainee = await prisma.user.findUnique({
+      where: { id: req.body.traineeId },
+      select: { id: true, onboardingStatus: true },
     });
+    if (targetTrainee && ['NOT_STARTED', 'TRAINING_IN_PROGRESS', 'PRACTICE_IN_PROGRESS'].includes(targetTrainee.onboardingStatus)) {
+      await prisma.$transaction([
+        prisma.user.update({
+          where: { id: targetTrainee.id },
+          data: { onboardingStatus: 'ASSESSMENT_PENDING' },
+        }),
+        prisma.statusHistory.create({
+          data: {
+            userId: targetTrainee.id,
+            changedById: req.user.id,
+            fromStatus: targetTrainee.onboardingStatus,
+            toStatus: 'ASSESSMENT_PENDING',
+            reason: `Assigned assessment "${assessment.title}"`,
+          },
+        }),
+      ]);
+    }
 
     await createNotification({
       userId: req.body.traineeId,
@@ -440,9 +454,19 @@ router.post(
       });
 
       if (attempt.assessment.type === 'FINAL' && req.user.role === 'TRAINEE') {
+        const nextStatus = manualEvaluationPending ? 'UNDER_REVIEW' : passed ? 'UNDER_REVIEW' : 'RETRAINING_REQUIRED';
         await tx.user.update({
           where: { id: attempt.traineeId },
-          data: { onboardingStatus: passed ? 'UNDER_REVIEW' : 'RETRAINING_REQUIRED' },
+          data: { onboardingStatus: nextStatus },
+        });
+        await tx.statusHistory.create({
+          data: {
+            userId: attempt.traineeId,
+            changedById: req.user.id,
+            fromStatus: req.user.onboardingStatus,
+            toStatus: nextStatus,
+            reason: `Submitted final assessment "${attempt.assessment.title}" (${score}%)`,
+          },
         });
       }
 
@@ -459,11 +483,23 @@ router.post(
 
     await createNotification({
       userId: attempt.traineeId,
-      title: `${attempt.assessment.type === 'FINAL' ? 'Final' : 'Practice'} Assessment ${passed ? 'Passed' : 'Completed'}`,
-      message: `You scored ${score}% on "${attempt.assessment.title}".`,
+      title: `${attempt.assessment.type === 'FINAL' ? 'Final' : 'Practice'} Assessment ${manualEvaluationPending ? 'Submitted' : passed ? 'Passed' : 'Completed'}`,
+      message: manualEvaluationPending
+        ? `Your submission for "${attempt.assessment.title}" is pending trainer evaluation.`
+        : `You scored ${score}% on "${attempt.assessment.title}".`,
       type: 'ASSESSMENT',
       link: `/assessments/${attempt.assessment.type.toLowerCase()}`,
     });
+
+    if (req.user.trainerId && (attempt.assessment.type === 'FINAL' || manualEvaluationPending)) {
+      await createNotification({
+        userId: req.user.trainerId,
+        title: manualEvaluationPending ? 'Assessment Pending Evaluation' : 'Final Assessment Submitted',
+        message: `${req.user.fullName} submitted "${attempt.assessment.title}"${manualEvaluationPending ? ' (requires manual evaluation)' : ` (${score}%)`}.`,
+        type: 'ASSESSMENT',
+        link: '/attempts',
+      });
+    }
 
     res.json({
       success: true,
@@ -483,22 +519,43 @@ router.patch(
   asyncHandler(async (req, res) => {
     const existing = await prisma.assessmentAttempt.findUnique({
       where: { id: req.params.attemptId },
-      include: { assessment: true },
+      include: { assessment: true, trainee: { select: { id: true, onboardingStatus: true } } },
     });
     if (!existing) throw new AppError('Attempt not found', 404);
 
     const passed = req.body.score >= existing.assessment.passingScore;
-    const updated = await prisma.assessmentAttempt.update({
-      where: { id: existing.id },
-      data: {
-        score: req.body.score,
-        accuracy: req.body.score,
-        passed,
-        status: 'EVALUATED',
-        manualEvaluationPending: false,
-        evaluatedById: req.user.id,
-        evaluationNotes: req.body.evaluationNotes,
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const attempt = await tx.assessmentAttempt.update({
+        where: { id: existing.id },
+        data: {
+          score: req.body.score,
+          accuracy: req.body.score,
+          passed,
+          status: 'EVALUATED',
+          manualEvaluationPending: false,
+          evaluatedById: req.user.id,
+          evaluationNotes: req.body.evaluationNotes,
+        },
+      });
+
+      if (existing.assessment.type === 'FINAL') {
+        const nextStatus = passed ? 'UNDER_REVIEW' : 'RETRAINING_REQUIRED';
+        await tx.user.update({
+          where: { id: existing.traineeId },
+          data: { onboardingStatus: nextStatus },
+        });
+        await tx.statusHistory.create({
+          data: {
+            userId: existing.traineeId,
+            changedById: req.user.id,
+            fromStatus: existing.trainee.onboardingStatus,
+            toStatus: nextStatus,
+            reason: `Trainer evaluated final assessment "${existing.assessment.title}" (${req.body.score}%)`,
+          },
+        });
+      }
+
+      return attempt;
     });
 
     await createNotification({

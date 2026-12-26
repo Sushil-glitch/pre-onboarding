@@ -45,7 +45,7 @@ const QUICK_SWITCH_ROLES = [
 ];
 
 export function Layout() {
-  const { user, login, logout } = useAuth();
+  const { user, login, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -53,6 +53,12 @@ export function Layout() {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [switching, setSwitching] = useState(false);
+  const [pwModal, setPwModal] = useState(false);
+  const [pwForm, setPwForm] = useState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+  const [pwError, setPwError] = useState('');
+  const [pwSaving, setPwSaving] = useState(false);
+  const lastNotifIdRef = useState(() => ({ current: null }))[0];
+  const hasFetchedNotifsRef = useState(() => ({ current: false }))[0];
 
   const handleQuickSwitch = async (email) => {
     const target = QUICK_SWITCH_ROLES.find((r) => r.email === email);
@@ -70,7 +76,15 @@ export function Layout() {
   const fetchNotifications = async () => {
     try {
       const res = await api.get('/notifications');
-      setNotifications(res.data.notifications || []);
+      const list = res.data.notifications || [];
+      const latestId = list[0]?.id || null;
+      if (hasFetchedNotifsRef.current && latestId && latestId !== lastNotifIdRef.current) {
+        window.dispatchEvent(new CustomEvent('app:sync'));
+        refreshUser();
+      }
+      hasFetchedNotifsRef.current = true;
+      lastNotifIdRef.current = latestId;
+      setNotifications(list);
       setUnreadCount(res.data.unreadCount || 0);
     } catch {
       // ignore transient notification fetch errors
@@ -79,7 +93,47 @@ export function Layout() {
 
   useEffect(() => {
     fetchNotifications();
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchNotifications();
+      }
+    }, 4000);
+    const onFocus = () => fetchNotifications();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
+
+  useEffect(() => {
+    if (user?.mustChangePassword) {
+      setPwModal(true);
+    }
+  }, [user?.mustChangePassword]);
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    setPwError('');
+    if (pwForm.newPassword !== pwForm.confirmPassword) {
+      setPwError('New passwords do not match');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      await api.post('/auth/change-password', {
+        currentPassword: pwForm.currentPassword,
+        newPassword: pwForm.newPassword,
+      });
+      await refreshUser();
+      setPwModal(false);
+      setPwForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+    } catch (err) {
+      setPwError(err.message || 'Failed to update password');
+    } finally {
+      setPwSaving(false);
+    }
+  };
 
   const markAllRead = async () => {
     await api.patch('/notifications/read-all', {});
@@ -147,13 +201,23 @@ export function Layout() {
         })}
       </nav>
 
-      <div className="p-3 border-t border-slate-200 shrink-0">
+      <div className="p-3 border-t border-slate-200 shrink-0 space-y-1">
         {(!collapsed || isMobile) && (
           <div className="mb-2 px-1">
             <p className="text-xs font-semibold text-slate-900 truncate">{user?.fullName}</p>
             <p className="text-xs text-slate-500 truncate">{user?.email}</p>
           </div>
         )}
+        <button
+          onClick={() => {
+            setPwError('');
+            setPwModal(true);
+          }}
+          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors"
+        >
+          <span className="h-4 w-4 shrink-0 flex items-center justify-center text-[11px] font-bold">🔑</span>
+          {(!collapsed || isMobile) && <span>Change Password</span>}
+        </button>
         <button
           onClick={async () => {
             await logout();
@@ -317,6 +381,59 @@ export function Layout() {
           </motion.div>
         </main>
       </div>
+
+      {pwModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleChangePassword} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900">
+                {user?.mustChangePassword ? 'Password Change Required' : 'Change Password'}
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">Update your account password.</p>
+            </div>
+            {pwError && <p className="text-xs text-rose-600">{pwError}</p>}
+            <div className="space-y-3">
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Current Password"
+                value={pwForm.currentPassword}
+                onChange={(e) => setPwForm({ ...pwForm, currentPassword: e.target.value })}
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="New Password (min 6 chars)"
+                value={pwForm.newPassword}
+                onChange={(e) => setPwForm({ ...pwForm, newPassword: e.target.value })}
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md"
+              />
+              <input
+                type="password"
+                required
+                minLength={6}
+                placeholder="Confirm New Password"
+                value={pwForm.confirmPassword}
+                onChange={(e) => setPwForm({ ...pwForm, confirmPassword: e.target.value })}
+                className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              {!user?.mustChangePassword && (
+                <button type="button" onClick={() => setPwModal(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">
+                  Cancel
+                </button>
+              )}
+              <button type="submit" disabled={pwSaving} className="px-3 py-1.5 text-xs bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50">
+                {pwSaving ? 'Saving...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }
