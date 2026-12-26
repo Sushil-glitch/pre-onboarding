@@ -6,6 +6,8 @@ const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
 const { logActivity } = require('../utils/audit');
+const { queueTemplateEmail } = require('../services/emailQueueService');
+const env = require('../config/env');
 
 const router = express.Router();
 
@@ -499,6 +501,101 @@ router.post(
         type: 'ASSESSMENT',
         link: '/attempts',
       });
+    }
+
+    // Automated result email (never sends both FAILED and ATTEMPTS_EXHAUSTED for same attempt)
+    if (!manualEvaluationPending && req.user.email) {
+      const attemptCount = await prisma.assessmentAttempt.count({
+        where: { assessmentId: attempt.assessmentId, traineeId: attempt.traineeId },
+      });
+      const remainingAttempts = Math.max(0, attempt.assessment.maxAttempts - attemptCount);
+      const weakTopics = categoryBreakdown.filter((c) => c.score < attempt.assessment.passingScore).map((c) => `${c.category} (${c.score}%)`);
+
+      if (passed) {
+        await queueTemplateEmail({
+          eventId: `assessment-pass:${updated.id}`,
+          templateKey: 'ASSESSMENT_PASSED',
+          recipient: req.user.email,
+          recipientName: req.user.fullName,
+          department: req.user.department?.name || null,
+          variables: {
+            employeeName: req.user.fullName,
+            department: req.user.department?.name || null,
+            assessmentName: attempt.assessment.title,
+            assessmentScore: score,
+            passingScore: attempt.assessment.passingScore,
+            attemptNumber: attemptCount,
+            dashboardLink: `${env.app.frontendUrl}/dashboard`,
+          },
+        }).catch(() => {});
+      } else if (remainingAttempts > 0) {
+        await queueTemplateEmail({
+          eventId: `assessment-fail:${updated.id}`,
+          templateKey: 'ASSESSMENT_FAILED',
+          recipient: req.user.email,
+          recipientName: req.user.fullName,
+          department: req.user.department?.name || null,
+          variables: {
+            employeeName: req.user.fullName,
+            department: req.user.department?.name || null,
+            assessmentName: attempt.assessment.title,
+            assessmentScore: score,
+            passingScore: attempt.assessment.passingScore,
+            attemptNumber: attemptCount,
+            remainingAttempts,
+            improvementAreas: weakTopics,
+            trainingLink: `${env.app.frontendUrl}/modules`,
+          },
+        }).catch(() => {});
+      } else {
+        await queueTemplateEmail({
+          eventId: `assessment-exhausted:${updated.id}`,
+          templateKey: 'ATTEMPTS_EXHAUSTED',
+          recipient: req.user.email,
+          recipientName: req.user.fullName,
+          department: req.user.department?.name || null,
+          variables: {
+            employeeName: req.user.fullName,
+            department: req.user.department?.name || null,
+            assessmentName: attempt.assessment.title,
+            assessmentScore: score,
+            passingScore: attempt.assessment.passingScore,
+            attemptNumber: attemptCount,
+            dashboardLink: `${env.app.frontendUrl}/attempts`,
+          },
+        }).catch(() => {});
+
+        const reviewers = await prisma.user.findMany({
+          where: {
+            accountStatus: 'ACTIVE',
+            OR: [
+              { role: 'HR' },
+              ...(req.user.trainerId ? [{ id: req.user.trainerId }] : []),
+            ],
+          },
+          select: { email: true },
+        });
+        await Promise.all(
+          reviewers.map((r) =>
+            queueTemplateEmail({
+              eventId: `hr-review:${updated.id}:${r.email}`,
+              templateKey: 'HR_REVIEW_REQUIRED',
+              recipient: r.email,
+              department: req.user.department?.name || null,
+              variables: {
+                employeeName: req.user.fullName,
+                department: req.user.department?.name || null,
+                specialization: req.user.specialization ? req.user.specialization.replace(/_/g, ' ') : null,
+                assessmentName: attempt.assessment.title,
+                assessmentScore: score,
+                passingScore: attempt.assessment.passingScore,
+                attemptNumber: attemptCount,
+                dashboardLink: `${env.app.frontendUrl}/employees`,
+              },
+            }).catch(() => {})
+          )
+        );
+      }
     }
 
     res.json({

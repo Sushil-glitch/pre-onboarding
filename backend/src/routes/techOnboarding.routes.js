@@ -7,6 +7,8 @@ const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
 const { logActivity } = require('../utils/audit');
+const { queueTemplateEmail } = require('../services/emailQueueService');
+const env = require('../config/env');
 
 const router = express.Router();
 router.use(authenticate);
@@ -428,6 +430,27 @@ router.patch(
       link: '/tech/assignments',
     });
 
+    if (['APPROVED', 'CHANGES_REQUESTED'].includes(req.body.status)) {
+      const emp = await prisma.user.findUnique({ where: { id: existing.userId }, include: { department: true } });
+      if (emp?.email) {
+        await queueTemplateEmail({
+          eventId: `assignment-review:${updated.id}:${req.body.status}:v${updated.version}`,
+          templateKey: req.body.status === 'APPROVED' ? 'ASSIGNMENT_APPROVED' : 'CHANGES_REQUIRED',
+          recipient: emp.email,
+          recipientName: emp.fullName,
+          department: emp.department?.name || null,
+          variables: {
+            employeeName: emp.fullName,
+            department: emp.department?.name || null,
+            assignmentName: existing.assignment.title,
+            reviewerName: req.user.fullName,
+            reviewerFeedback: req.body.feedback,
+            assignmentLink: `${env.app.frontendUrl}/tech/assignments`,
+          },
+        }).catch(() => {});
+      }
+    }
+
     res.json({ success: true, data: updated });
   })
 );
@@ -727,6 +750,21 @@ router.post(
       type: 'ONBOARDING',
       link: '/tech/certificate',
     });
+
+    await queueTemplateEmail({
+      eventId: `cert-available:${cert.id}`,
+      templateKey: 'CERTIFICATE_AVAILABLE',
+      recipient: user.email,
+      recipientName: user.fullName,
+      department: cert.departmentName,
+      variables: {
+        employeeName: user.fullName,
+        department: cert.departmentName,
+        certificateId: cert.certificateCode,
+        completionDate: cert.issuedAt,
+        certificateLink: `${env.app.frontendUrl}/tech/certificate`,
+      },
+    }).catch(() => {});
 
     res.status(201).json({ success: true, data: cert });
   })

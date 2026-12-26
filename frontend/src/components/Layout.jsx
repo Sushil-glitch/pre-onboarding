@@ -26,6 +26,7 @@ import {
   FolderGit2,
   Library,
   LifeBuoy,
+  Mail,
 } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -50,6 +51,7 @@ const NAV_ITEMS = [
   { to: '/attempts', label: 'Attempt History', icon: History, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/feedback-retraining', label: 'Feedback & Retraining', icon: MessageSquareWarning, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/settings', label: 'Settings & Logs', icon: Settings, roles: ['SUPER_ADMIN', 'HR'] },
+  { to: '/email-management', label: 'Email & Evaluation', icon: Mail, roles: ['SUPER_ADMIN', 'HR'] },
 ];
 
 export function Layout() {

@@ -6,8 +6,10 @@ const prisma = require('../config/prisma');
 const validate = require('../middleware/validate');
 const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
-const { createNotification, sendEmail } = require('../utils/notifications');
+const { createNotification } = require('../utils/notifications');
 const { logActivity, recordStatusChange } = require('../utils/audit');
+const { queueTemplateEmail } = require('../services/emailQueueService');
+const env = require('../config/env');
 
 const router = express.Router();
 
@@ -276,11 +278,24 @@ router.post(
     });
 
     if (useInvite && rawInvite) {
-      await sendEmail({
-        to: user.email,
-        subject: '[OnboardPro] Account Invitation',
-        text: `Welcome to OnboardPro! Use this invitation token within 72 hours to set your password and activate your account: ${rawInvite}`,
-      });
+      await queueTemplateEmail({
+        eventId: `welcome:${user.id}`,
+        templateKey: 'WELCOME',
+        recipient: user.email,
+        recipientName: user.fullName,
+        department: user.department?.name || null,
+        redactStoredBody: true,
+        variables: {
+          employeeName: user.fullName,
+          department: user.department?.name || null,
+          specialization: user.specialization ? user.specialization.replace(/_/g, ' ') : null,
+          managerName: user.reportingManager || user.trainer?.fullName || null,
+          joiningDate: user.joiningDate,
+          onboardingDeadline: user.trainingDeadline,
+          activationLink: `${env.app.frontendUrl}/login?inviteToken=${rawInvite}`,
+          activationExpiry: inviteExpiresAt,
+        },
+      }).catch(() => {});
     }
 
     res.status(201).json({
@@ -442,8 +457,25 @@ router.patch(
           : `Your onboarding status was updated to ${onboardingStatus.replace(/_/g, ' ')}.`,
       type: 'ONBOARDING',
       link: '/dashboard',
-      sendEmail: true,
+      sendEmail: false,
     });
+
+    if (onboardingStatus === 'ONBOARDING_APPROVED') {
+      await queueTemplateEmail({
+        eventId: `onboarding-complete:${updated.id}:${updated.approvedAt?.toISOString() || 'v1'}`,
+        templateKey: 'ONBOARDING_COMPLETED',
+        recipient: updated.email,
+        recipientName: updated.fullName,
+        department: updated.department?.name || null,
+        variables: {
+          employeeName: updated.fullName,
+          department: updated.department?.name || null,
+          specialization: updated.specialization ? updated.specialization.replace(/_/g, ' ') : null,
+          completionDate: updated.approvedAt || new Date(),
+          dashboardLink: `${env.app.frontendUrl}/dashboard`,
+        },
+      }).catch(() => {});
+    }
 
     if (onboardingStatus === 'READY_FOR_ONBOARDING') {
       const hrUsers = await prisma.user.findMany({

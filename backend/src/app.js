@@ -24,6 +24,7 @@ const notificationRoutes = require('./routes/notifications.routes');
 const settingsRoutes = require('./routes/settings.routes');
 const uploadRoutes = require('./routes/uploads.routes');
 const techOnboardingRoutes = require('./routes/techOnboarding.routes');
+const emailRoutes = require('./routes/email.routes');
 
 const swaggerSpec = {
   openapi: '3.0.3',
@@ -126,6 +127,7 @@ v1.use('/notifications', notificationRoutes);
 v1.use('/settings', settingsRoutes);
 v1.use('/uploads', uploadRoutes);
 v1.use('/tech', techOnboardingRoutes);
+v1.use('/emails', emailRoutes);
 
 app.use('/api/v1', v1);
 

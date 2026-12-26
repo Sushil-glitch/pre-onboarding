@@ -17,7 +17,13 @@ const env = {
     port: Number(process.env.SMTP_PORT) || 587,
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASS || '',
-    from: process.env.SMTP_FROM || 'noreply@onboardpro.local',
+    from: process.env.SMTP_FROM || 'Akshara Support Desk <aksahraenterprises@gmail.com>',
+  },
+  app: {
+    companyName: process.env.COMPANY_NAME || 'OnboardPro',
+    supportEmail: process.env.SUPPORT_EMAIL || process.env.SMTP_USER || 'support@onboardpro.local',
+    frontendUrl: (process.env.FRONTEND_URL || 'https://ae-preonboarding.vercel.app').replace(/\/+$/, ''),
+    timezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
   },
 };
 

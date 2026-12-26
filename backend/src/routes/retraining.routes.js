@@ -5,6 +5,8 @@ const validate = require('../middleware/validate');
 const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
+const { queueTemplateEmail } = require('../services/emailQueueService');
+const env = require('../config/env');
 
 const router = express.Router();
 
@@ -88,6 +90,26 @@ router.post(
       type: 'RETRAINING',
       link: '/feedback-retraining',
     });
+
+    const emp = await prisma.user.findUnique({ where: { id: req.body.traineeId }, include: { department: true } });
+    if (emp?.email) {
+      await queueTemplateEmail({
+        eventId: `retraining:${item.id}`,
+        templateKey: 'ADDITIONAL_TRAINING',
+        recipient: emp.email,
+        recipientName: emp.fullName,
+        department: emp.department?.name || null,
+        variables: {
+          employeeName: emp.fullName,
+          department: emp.department?.name || null,
+          trainingName: item.module?.title || 'Assigned Refresher Training',
+          improvementAreas: req.body.reason,
+          reviewerName: req.user.fullName,
+          onboardingDeadline: req.body.dueDate || null,
+          trainingLink: `${env.app.frontendUrl}/modules`,
+        },
+      }).catch(() => {});
+    }
 
     res.status(201).json({ success: true, data: item });
   })

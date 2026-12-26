@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Lock, Mail, AlertCircle, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
@@ -8,6 +8,7 @@ import { api, wakeUpBackend } from '../api/client';
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -25,7 +26,13 @@ export function LoginPage() {
 
   useEffect(() => {
     wakeUpBackend();
-  }, []);
+    const urlInvite = searchParams.get('inviteToken');
+    if (urlInvite) {
+      setResetToken(urlInvite);
+      setForgotStep('invite');
+      setForgotOpen(true);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     if (user) {

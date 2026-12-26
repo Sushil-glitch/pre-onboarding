@@ -827,3 +827,63 @@ model Certificate {
   revokedAt       DateTime?
   revokeReason    String?
 }
+
+enum EmailStatus {
+  QUEUED
+  PROCESSING
+  SENT
+  DELIVERED
+  FAILED
+  BOUNCED
+  RETRYING
+}
+
+model EmailTemplate {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  name        String
+  subject     String
+  heading     String
+  bodyIntro   String?
+  ctaLabel    String?
+  isEnabled   Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+}
+
+model EmailLog {
+  id            String      @id @default(cuid())
+  eventId       String?     @unique
+  templateKey   String
+  recipient     String
+  recipientName String?
+  department    String?
+  subject       String
+  status        EmailStatus @default(QUEUED)
+  retryCount    Int         @default(0)
+  maxRetries    Int         @default(3)
+  lastError     String?
+  htmlBody      String?
+  textBody      String?
+  metadata      Json?
+  nextRetryAt   DateTime?
+  sentAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([status])
+  @@index([templateKey])
+  @@index([recipient])
+  @@index([createdAt])
+}
+
+model EvaluationSetting {
+  id                  String   @id @default(cuid())
+  departmentCode      String   @unique
+  passingScore        Float    @default(70)
+  overallPassingScore Float    @default(75)
+  maxAttempts         Int      @default(2)
+  weights             Json
+  updatedAt           DateTime @updatedAt
+  createdAt           DateTime @default(now())
+}
