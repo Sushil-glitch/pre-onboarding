@@ -113,15 +113,6 @@ npm run dev
 
 ---
 
-## Seeded Accounts
-- **Super Admin**: `superadmin.ae@gmail.com` / `superadmin@123`
-- **HR**: `hr.ae@gmail.com` / `hr@123`
-- **Call Audit Trainer**: `manager.ae@gmail.com` / `manager@123`
-- **SalesPoint Trainer**: `trainer.sales.ae@gmail.com` / `trainer@123`
-- **Employee (Trainee)**: `employee.ae@gmail.com` / `employee@123`
-
----
-
 ## Deployment
 - **Backend (Render)**: Root directory `backend`, build `npm install && npx prisma generate`, start `npm start`, health check `/api/ready`.
 - **Frontend (Vercel)**: Root directory `frontend`, framework `Vite`, env `VITE_API_URL=https://your-render-service.onrender.com/api/v1`.
