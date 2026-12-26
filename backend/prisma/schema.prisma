@@ -221,6 +221,10 @@ model User {
   announcements         Announcement[]
   certificate           Certificate?            @relation("CertEmployee")
   certificatesApproved  Certificate[]           @relation("CertApprover")
+  createdPitchScenarios PitchScenario[]         @relation("PitchScenarioCreator")
+  pitchAttempts         PitchAttempt[]          @relation("PitchAttemptTrainee")
+  reviewedPitchAttempts PitchAttempt[]          @relation("PitchAttemptReviewer")
+  workbookPracticeLogs  WorkbookPracticeLog[]   @relation("WorkbookLogTrainee")
 
   @@index([role])
   @@index([departmentId])
@@ -886,4 +890,126 @@ model EvaluationSetting {
   weights             Json
   updatedAt           DateTime @updatedAt
   createdAt           DateTime @default(now())
+}
+
+// ============================================================
+// Pitching Practice, AI Mock Call & Dummy Lead Sandbox Models
+// ============================================================
+
+enum PitchBrand {
+  TALENTY
+  DIGITAL_FOOTPRINT
+  RENOVATE_AI
+}
+
+enum PitchPersonaState {
+  POSITIVE_WARM
+  ACTIVE_REQUIREMENT
+  NEUTRAL_BUSY
+  RUDE_BRUSH_OFF
+  NOT_INTERESTED
+}
+
+enum WorkbookOutcome {
+  POSITIVE
+  REQUIREMENT_CAPTURED
+  NOT_INTERESTED
+  CALLBACK
+  RUDE_NO_ANSWER
+}
+
+model PitchScenario {
+  id              String            @id @default(cuid())
+  title           String
+  brand           PitchBrand
+  personaState    PitchPersonaState
+  personaLabel    String
+  clientBehavior  String
+  whatItTests     String
+  openingLine     String
+  sopReference    String
+  hiddenIdealPitch String
+  voicePitch      Float             @default(1.0)
+  voiceRate       Float             @default(1.0)
+  isPractice      Boolean           @default(true)
+  isActive        Boolean           @default(true)
+  createdById     String?
+  createdBy       User?             @relation("PitchScenarioCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  attempts        PitchAttempt[]
+
+  @@unique([brand, personaState])
+  @@index([brand])
+  @@index([personaState])
+  @@map("pitch_scenarios")
+}
+
+model PitchAttempt {
+  id              String        @id @default(cuid())
+  scenarioId      String
+  scenario        PitchScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  traineeId       String
+  trainee         User          @relation("PitchAttemptTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  audioUrl        String?
+  durationSeconds Int           @default(0)
+  transcriptJson  Json          @default("[]")
+  autoScore       Float?
+  branchScore     Json?
+  aiFeedback      String?
+  scoringMode     String        @default("rule_based")
+  trainerScore    Float?
+  trainerFeedback String?
+  reviewedById    String?
+  reviewedBy      User?         @relation("PitchAttemptReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  isPractice      Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([scenarioId])
+  @@index([traineeId])
+  @@index([createdAt])
+  @@map("pitch_attempts")
+}
+
+model SandboxLead {
+  id          String                @id @default(cuid())
+  sector      String
+  companyName String
+  phoneNumber String?
+  location    String?
+  source      String?
+  notesHint   String?
+  isPractice  Boolean               @default(true)
+  createdAt   DateTime              @default(now())
+
+  logs        WorkbookPracticeLog[]
+
+  @@unique([sector, companyName])
+  @@index([sector])
+  @@index([isPractice])
+  @@map("sandbox_leads")
+}
+
+model WorkbookPracticeLog {
+  id             String          @id @default(cuid())
+  traineeId      String
+  trainee        User            @relation("WorkbookLogTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  sandboxLeadId  String
+  sandboxLead    SandboxLead     @relation(fields: [sandboxLeadId], references: [id], onDelete: Cascade)
+  outcome        WorkbookOutcome
+  notes          String?
+  recordingUrl   String?
+  screenshotUrls Json            @default("[]")
+  isPractice     Boolean         @default(true)
+  submittedAt    DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([traineeId])
+  @@index([sandboxLeadId])
+  @@index([outcome])
+  @@index([isPractice])
+  @@map("workbook_practice_logs")
 }

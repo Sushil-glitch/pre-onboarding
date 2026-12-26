@@ -9,7 +9,11 @@ if (!fs.existsSync(uploadPath)) {
   fs.mkdirSync(uploadPath, { recursive: true });
 }
 
-const ALLOWED_EXTENSIONS = new Set(['.mp3', '.wav', '.ogg', '.m4a', '.pdf', '.mp4', '.txt', '.csv']);
+const ALLOWED_EXTENSIONS = new Set([
+  '.mp3', '.wav', '.ogg', '.m4a', '.webm',
+  '.pdf', '.mp4', '.txt', '.csv',
+  '.png', '.jpg', '.jpeg', '.webp',
+]);
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadPath),

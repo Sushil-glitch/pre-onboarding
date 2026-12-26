@@ -1,6 +1,7 @@
 const { PrismaClient } = require('@prisma/client');
 const bcrypt = require('bcryptjs');
 const { seedTechnologyData } = require('./seedTech');
+const { seedPitchData } = require('./seedPitch');
 
 const prisma = new PrismaClient();
 
@@ -120,6 +121,7 @@ async function seedCore({ resetPasswords = false } = {}) {
   });
 
   await seedTechnologyData({ creatorId: superAdmin.id });
+  await seedPitchData({ creatorId: superAdmin.id });
   console.log('Clean seed completed.');
 }
 

@@ -173,7 +173,7 @@ export function CallAuditsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg font-semibold text-slate-900">Recorded Call Audit Practice</h1>
+          <h2 className="text-lg font-semibold text-slate-900">Legacy Call Audit Reviews</h2>
           <p className="text-xs text-slate-500">Review recorded call transcripts, evaluate QA compliance checklists, and inspect score breakdowns.</p>
         </div>
         {isStaff && (

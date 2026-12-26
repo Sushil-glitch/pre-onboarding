@@ -13,6 +13,7 @@ const EmployeesPage = lazy(() => import('./pages/EmployeesPage').then((m) => ({ 
 const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })));
 const ModulesPage = lazy(() => import('./pages/ModulesPage').then((m) => ({ default: m.ModulesPage })));
 const CallAuditsPage = lazy(() => import('./pages/CallAuditsPage').then((m) => ({ default: m.CallAuditsPage })));
+const PitchingPracticePage = lazy(() => import('./pages/PitchingPracticePage').then((m) => ({ default: m.PitchingPracticePage })));
 const MockSalesPage = lazy(() => import('./pages/MockSalesPage').then((m) => ({ default: m.MockSalesPage })));
 const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage })));
 const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ default: m.AttemptsPage })));
@@ -125,7 +126,8 @@ export default function App() {
                 }
               />
               <Route path="/modules" element={<ModulesPage />} />
-              <Route path="/call-audits" element={<CallAuditsPage />} />
+              <Route path="/pitching-practice" element={<PitchingPracticePage />} />
+              <Route path="/call-audits" element={<Navigate to="/pitching-practice" replace />} />
               <Route path="/mock-sales" element={<MockSalesPage />} />
               <Route path="/assessments/practice" element={<AssessmentsPage type="PRACTICE" />} />
               <Route path="/assessments/final" element={<AssessmentsPage type="FINAL" />} />
