@@ -168,6 +168,46 @@ export function LoginPage() {
           </button>
         </form>
 
+        {import.meta.env.DEV && (
+          <div className="mt-5 pt-4 border-t border-slate-200 space-y-2">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 text-center">
+              Local Dev Quick Login (Stripped in Production)
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                { label: 'Super Admin', email: 'superadmin.ae@gmail.com', pass: 'superadmin@123' },
+                { label: 'HR Manager', email: 'hr.ae@gmail.com', pass: 'hr@123' },
+                { label: 'Manager (Audit)', email: 'manager.ae@gmail.com', pass: 'manager@123' },
+                { label: 'Trainer (Callers)', email: 'trainer.sales.ae@gmail.com', pass: 'trainer@123' },
+                { label: 'Employee (Trainee)', email: 'employee.ae@gmail.com', pass: 'employee@123' },
+              ].map((acct) => (
+                <button
+                  key={acct.email}
+                  type="button"
+                  disabled={submitting}
+                  onClick={async () => {
+                    setEmail(acct.email);
+                    setPassword(acct.pass);
+                    setError('');
+                    setSubmitting(true);
+                    try {
+                      const loggedUser = await login(acct.email, acct.pass);
+                      navigate(getDashboardPath(loggedUser.role), { replace: true });
+                    } catch (err) {
+                      setError(err.message || 'Invalid credentials');
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                  className="px-2 py-1.5 text-[11px] font-medium text-slate-700 bg-slate-50 hover:bg-teal-50 hover:text-teal-800 border border-slate-200 hover:border-teal-300 rounded transition-colors disabled:opacity-50"
+                >
+                  {acct.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <p className="mt-5 text-[11px] text-slate-500 text-center">
           Accounts are provisioned by HR or Super Admin. Contact support if you need access.
         </p>
