@@ -29,6 +29,7 @@ const replySchema = z.object({
 
 const attemptSchema = z.object({
   scenarioId: z.string().min(1),
+  traineeSkillLevel: z.enum(['fresher_bde', 'experienced_sales', 'field_rep']).optional().default('fresher_bde'),
   audioUrl: z.string().max(1000).nullable().optional(),
   durationSeconds: z.number().int().min(0).max(3600).default(0),
   transcript: z
@@ -138,12 +139,14 @@ router.post(
     const scoreResult = await scorePitchAttempt({
       scenario,
       transcript: req.body.transcript,
+      traineeSkillLevel: req.body.traineeSkillLevel,
     });
 
     const attempt = await prisma.pitchAttempt.create({
       data: {
         scenarioId: scenario.id,
         traineeId: req.user.id,
+        traineeSkillLevel: req.body.traineeSkillLevel || 'fresher_bde',
         audioUrl: req.body.audioUrl || null,
         durationSeconds: req.body.durationSeconds || 0,
         transcriptJson: req.body.transcript,
@@ -152,10 +155,14 @@ router.post(
         aiFeedback: scoreResult.aiFeedback,
         scoringMode: scoreResult.scoringMode,
         isPractice: true,
+        auditFeedback: {
+          create: scoreResult.auditFeedback,
+        },
       },
       include: {
         scenario: { select: { id: true, title: true, brand: true, personaState: true, personaLabel: true } },
         trainee: { select: { id: true, fullName: true, email: true, employeeCode: true } },
+        auditFeedback: true,
       },
     });
 
@@ -202,6 +209,7 @@ router.get(
         scenario: { select: { id: true, title: true, brand: true, personaState: true, personaLabel: true } },
         trainee: { select: { id: true, fullName: true, email: true, employeeCode: true } },
         reviewedBy: { select: { id: true, fullName: true } },
+        auditFeedback: true,
       },
     });
     res.json({ success: true, data: attempts });
@@ -233,6 +241,7 @@ router.patch(
         scenario: { select: { id: true, title: true, brand: true, personaState: true, personaLabel: true } },
         trainee: { select: { id: true, fullName: true, email: true, employeeCode: true } },
         reviewedBy: { select: { id: true, fullName: true } },
+        auditFeedback: true,
       },
     });
 

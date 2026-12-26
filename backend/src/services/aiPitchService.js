@@ -107,7 +107,106 @@ function ruleBasedReply({ scenario, traineeMessage, turnNumber }) {
   }
 }
 
-function ruleBasedScore({ scenario, transcript }) {
+function computeTalkListenRatio(transcript) {
+  let traineeWords = 0;
+  let clientWords = 0;
+  for (const t of transcript || []) {
+    const count = normalize(t.text).split(/\s+/).filter(Boolean).length;
+    if (t.speaker === 'trainee') traineeWords += count;
+    else clientWords += count;
+  }
+  const total = traineeWords + clientWords || 1;
+  const traineePct = Math.round((traineeWords / total) * 100);
+  return {
+    traineePct,
+    clientPct: 100 - traineePct,
+    traineeWords,
+    clientWords,
+  };
+}
+
+function skillLevelGuidance(skillLevel) {
+  switch (skillLevel) {
+    case 'experienced_sales':
+      return {
+        label: 'Experienced Sales Executive',
+        closingAdvice: 'Sharpen your discovery pacing and anchor commercial value before offering to send WhatsApp collateral.',
+      };
+    case 'field_rep':
+      return {
+        label: 'Field-Visit Rep',
+        closingAdvice: 'Pair your WhatsApp follow-up with a quick in-person drop-in or 10-minute site/office demo slot.',
+      };
+    default:
+      return {
+        label: 'Fresher BDE',
+        closingAdvice: 'Focus on a relaxed, natural opening in your own words — clarity and warmth matter more than memorizing a script.',
+      };
+  }
+}
+
+function buildHighlights(transcript, scenario) {
+  const highlights = [];
+  const brandKeys = BRAND_KEYWORDS[scenario.brand] || [];
+  for (const turn of transcript || []) {
+    if (turn.speaker !== 'trainee') continue;
+    const msg = normalize(turn.text);
+    const hasBrand = brandKeys.some((k) => msg.includes(k));
+    const hasDiscovery = DISCOVERY_WORDS.some((k) => msg.includes(k));
+    const hasPolite = POLITE_WORDS.some((k) => msg.includes(k));
+    const hasNext = NEXT_STEP_WORDS.some((k) => msg.includes(k));
+    const ts = Number(turn.timestampSec) || 0;
+
+    if (hasPolite && (hasBrand || hasDiscovery)) {
+      highlights.push({
+        timestampSec: ts,
+        type: 'strength',
+        label: hasDiscovery ? 'Strong Discovery & Tone' : 'Confident Brand Opening',
+        quote: turn.text.slice(0, 140),
+        note: hasDiscovery
+          ? 'Nice job combining politeness with a clear discovery question to understand the client.'
+          : 'Warm, confident opening that introduces the offering clearly.',
+      });
+    } else if (hasNext) {
+      highlights.push({
+        timestampSec: ts,
+        type: 'strength',
+        label: 'Clear Next Step Close',
+        quote: turn.text.slice(0, 140),
+        note: 'Great close — proposing a WhatsApp summary or scheduled callback keeps the lead warm.',
+      });
+    } else if (msg.split(/\s+/).length < 6) {
+      highlights.push({
+        timestampSec: ts,
+        type: 'improve',
+        label: 'Brief Response — Add Context',
+        quote: turn.text.slice(0, 140),
+        note: 'Try adding one short value line or open-ended question so the prospect stays engaged.',
+      });
+    } else if (!hasDiscovery && !hasNext) {
+      highlights.push({
+        timestampSec: ts,
+        type: 'improve',
+        label: 'Opportunity for Discovery',
+        quote: turn.text.slice(0, 140),
+        note: 'Consider following this statement with a quick question (e.g., timeline, budget, or current setup).',
+      });
+    }
+  }
+
+  if (highlights.length === 0) {
+    highlights.push({
+      timestampSec: 0,
+      type: 'improve',
+      label: 'Try a Longer Practice Turn',
+      quote: 'Very short mock call recorded.',
+      note: 'Aim for at least 2–3 back-and-forth exchanges so the AI Coach can give deeper timestamped feedback.',
+    });
+  }
+  return highlights.slice(0, 8);
+}
+
+function ruleBasedScore({ scenario, transcript, traineeSkillLevel = 'fresher_bde' }) {
   const traineeTurns = (transcript || []).filter((t) => t.speaker === 'trainee');
   const fullText = traineeTurns.map((t) => t.text).join(' ');
   const msg = normalize(fullText);
@@ -138,25 +237,42 @@ function ruleBasedScore({ scenario, transcript }) {
 
   const autoScore = Math.min(100, pitchDelivery + toneHandling + requirementCapture + objectionConversion);
 
-  const notes = [];
+  // 0-100 visual radar breakdown for V2 AI Pitch Visualizer
+  const skillBreakdown = {
+    clarity: Math.max(20, Math.min(100, Math.round((pitchDelivery / 25) * 100))),
+    tone: Math.max(20, Math.min(100, Math.round((toneHandling / 25) * 100))),
+    discovery: Math.max(20, Math.min(100, Math.round((requirementCapture / 25) * 100))),
+    objection_handling: Math.max(20, Math.min(100, Math.round((objectionConversion / 25) * 100))),
+    sop_accuracy: Math.max(20, Math.min(100, Math.min(100, 42 + brandHits * 15 - verbatimPenalty * 2))),
+  };
+
+  const strengths = [];
+  if (politeHits >= 1) strengths.push('Maintained a respectful, calm, and approachable tone during the conversation.');
+  if (brandHits >= 1) strengths.push(`Connected the pitch naturally to ${scenario.brand.replace('_', ' ')}'s core offering.`);
+  if (discoveryHits >= 1) strengths.push('Asked helpful discovery questions instead of jumping straight into a monologue.');
+  if (nextStepHits >= 1) strengths.push('Closed constructively with a WhatsApp / callback next step to keep the lead warm.');
+  if (strengths.length === 0) strengths.push('Great first step practicing this scenario — every mock call builds real phone confidence.');
+
+  const levelInfo = skillLevelGuidance(traineeSkillLevel);
+  const nextAttemptTips = [];
   if (verbatimPenalty > 0) {
-    notes.push('Sounded slightly close to the reference script — try speaking in your own natural words.');
+    nextAttemptTips.push('Try summarizing the value hook in your own everyday words instead of repeating the reference pitch closely.');
   }
-  if (brandHits === 0) {
-    notes.push(`Mention core ${scenario.brand.replace('_', ' ')} offering/pricing points earlier in the call.`);
+  if (brandHits < 2) {
+    nextAttemptTips.push(`Weave in one specific ${scenario.brand.replace('_', ' ')} differentiator (pricing model, SLA, or sample demo).`);
   }
   if (discoveryHits < 2) {
-    notes.push('Ask more open-ended discovery questions (timeline, scope, budget, or current process).');
+    nextAttemptTips.push('Suggested phrasing: "Just to share the most relevant package, what is your timeline and current requirement?"');
   }
   if (nextStepHits === 0) {
-    notes.push('Always close with a concrete next step such as a WhatsApp brochure or scheduled callback.');
+    nextAttemptTips.push('Suggested phrasing: "No worries at all — may I share a short one-page overview on WhatsApp for future reference?"');
   }
-  if (politeHits >= 2) {
-    notes.push('Good tone control and polite framing throughout the conversation.');
-  }
-  if (notes.length === 0) {
-    notes.push('Strong, natural pitch with clear discovery and follow-up commitment.');
-  }
+  nextAttemptTips.push(levelInfo.closingAdvice);
+
+  const talkListenRatio = computeTalkListenRatio(transcript);
+  const timestampedHighlights = buildHighlights(transcript, scenario);
+
+  const politeFeedbackText = `Thank you for completing this ${scenario.personaLabel} mock call as a ${levelInfo.label}. ${strengths[0]} On your next attempt, focus gently on one small upgrade: ${nextAttemptTips[0]} You are building strong habits — keep practicing at your own pace!`;
 
   return {
     autoScore,
@@ -166,8 +282,16 @@ function ruleBasedScore({ scenario, transcript }) {
       requirementCapture,
       objectionConversion,
     },
-    aiFeedback: notes.join(' '),
+    aiFeedback: politeFeedbackText,
     scoringMode: 'rule_based',
+    auditFeedback: {
+      skillBreakdownJson: skillBreakdown,
+      timestampedHighlightsJson: timestampedHighlights,
+      strengthsJson: strengths,
+      politeFeedbackText,
+      nextAttemptTipsJson: nextAttemptTips.slice(0, 4),
+      talkListenRatio,
+    },
   };
 }
 
@@ -244,22 +368,25 @@ Reply in 1–2 short, natural spoken sentences matching the persona tone. Never 
   };
 }
 
-async function scorePitchAttempt({ scenario, transcript }) {
+async function scorePitchAttempt({ scenario, transcript, traineeSkillLevel = 'fresher_bde' }) {
   const llm = getLlmConfig();
   if (llm && (transcript || []).some((t) => t.speaker === 'trainee')) {
     try {
       const fullLog = transcript
-        .map((t) => `${t.speaker === 'trainee' ? 'BDE' : 'Client'}: ${t.text}`)
+        .map((t) => `[${t.timestampSec || 0}s] ${t.speaker === 'trainee' ? 'BDE' : 'Client'}: ${t.text}`)
         .join('\n');
-      const systemPrompt = `Evaluate a trainee BDE mock call for Akshara Enterprises (${scenario.brand}).
+      const levelInfo = skillLevelGuidance(traineeSkillLevel);
+      const systemPrompt = `You are a polite, encouraging, coaching-first AI Pitch Auditor for Akshara Enterprises (${scenario.brand}).
+Trainee Experience Level: ${levelInfo.label}
 Persona: ${scenario.personaLabel} (${scenario.whatItTests})
 SOP: ${scenario.sopReference}
+Always start with what the employee did well before gently suggesting improvements. Never sound harsh or robotic.
 Return strictly JSON with keys:
-- "pitchDelivery" (integer 0-25)
-- "toneHandling" (integer 0-25)
-- "requirementCapture" (integer 0-25)
-- "objectionConversion" (integer 0-25)
-- "aiFeedback" (string, 2-3 crisp coaching sentences, encouraging and specific)`;
+- "pitchDelivery" (0-25), "toneHandling" (0-25), "requirementCapture" (0-25), "objectionConversion" (0-25)
+- "skill_breakdown": { "clarity": 0-100, "tone": 0-100, "discovery": 0-100, "objection_handling": 0-100, "sop_accuracy": 0-100 }
+- "strengths": string[] (2-3 encouraging strengths)
+- "polite_feedback_summary": string (warm, respectful 2-3 sentence coaching summary tailored to ${levelInfo.label})
+- "next_attempt_tips": string[] (2-3 actionable tips with suggested phrasing)`;
       const raw = await callOpenAiCompatible({
         ...llm,
         systemPrompt,
@@ -271,17 +398,33 @@ Return strictly JSON with keys:
       const th = Math.max(0, Math.min(25, Number(parsed.toneHandling) || 0));
       const rc = Math.max(0, Math.min(25, Number(parsed.requirementCapture) || 0));
       const oc = Math.max(0, Math.min(25, Number(parsed.objectionConversion) || 0));
+      const sb = parsed.skill_breakdown || {};
+      const politeFeedbackText = String(parsed.polite_feedback_summary || 'Great effort practicing! Review one small tip below before your next call.');
       return {
         autoScore: pd + th + rc + oc,
         branchScore: { pitchDelivery: pd, toneHandling: th, requirementCapture: rc, objectionConversion: oc },
-        aiFeedback: String(parsed.aiFeedback || 'Good attempt. Review the SOP and try again.'),
+        aiFeedback: politeFeedbackText,
         scoringMode: llm.provider,
+        auditFeedback: {
+          skillBreakdownJson: {
+            clarity: Math.max(0, Math.min(100, Number(sb.clarity) || pd * 4)),
+            tone: Math.max(0, Math.min(100, Number(sb.tone) || th * 4)),
+            discovery: Math.max(0, Math.min(100, Number(sb.discovery) || rc * 4)),
+            objection_handling: Math.max(0, Math.min(100, Number(sb.objection_handling) || oc * 4)),
+            sop_accuracy: Math.max(0, Math.min(100, Number(sb.sop_accuracy) || Math.round((pd + rc) * 2))),
+          },
+          timestampedHighlightsJson: buildHighlights(transcript, scenario),
+          strengthsJson: Array.isArray(parsed.strengths) && parsed.strengths.length ? parsed.strengths : ['Showed initiative by completing the mock call.'],
+          politeFeedbackText,
+          nextAttemptTipsJson: Array.isArray(parsed.next_attempt_tips) && parsed.next_attempt_tips.length ? parsed.next_attempt_tips : [levelInfo.closingAdvice],
+          talkListenRatio: computeTalkListenRatio(transcript),
+        },
       };
     } catch {
       // fall back gracefully to rule-based scoring
     }
   }
-  return ruleBasedScore({ scenario, transcript });
+  return ruleBasedScore({ scenario, transcript, traineeSkillLevel });
 }
 
 module.exports = { generateClientReply, scorePitchAttempt, getLlmConfig };

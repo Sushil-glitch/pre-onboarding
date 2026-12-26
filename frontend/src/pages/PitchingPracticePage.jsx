@@ -18,7 +18,17 @@ import {
   ShieldCheck,
   Database,
   Play,
+  Sparkles,
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  RadarChart,
+  PolarGrid,
+  PolarAngleAxis,
+  PolarRadiusAxis,
+  Radar,
+  Tooltip as RechartsTooltip,
+} from 'recharts';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -56,15 +66,17 @@ export function PitchingPracticePage() {
   const { toast } = useToast();
   const isStaff = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'].includes(user.role);
 
-  const [tab, setTab] = useState('pitch'); // 'pitch' | 'workbook' | 'audits'
+  const [tab, setTab] = useState('pitch'); // 'pitch' | 'audit' | 'workbook' | 'audits'
   const [loading, setLoading] = useState(true);
   const [engineStatus, setEngineStatus] = useState({ provider: 'rule_based', model: 'SOP-Aware Persona Engine' });
 
   // Tab 1: AI Mock Pitching
   const [scenarios, setScenarios] = useState([]);
   const [selectedBrand, setSelectedBrand] = useState('TALENTY');
+  const [skillLevel, setSkillLevel] = useState('fresher_bde');
   const [activeScenario, setActiveScenario] = useState(null);
   const [attempts, setAttempts] = useState([]);
+  const [selectedAuditId, setSelectedAuditId] = useState(null);
   const [sopModalOpen, setSopModalOpen] = useState(false);
 
   // Live Call State
@@ -316,13 +328,16 @@ export function PitchingPracticePage() {
 
       const res = await api.post('/pitching/attempts', {
         scenarioId: activeScenario.id,
+        traineeSkillLevel: skillLevel,
         audioUrl: uploadedAudioUrl,
         durationSeconds: recordedSeconds,
         transcript: finalTranscript,
       });
       setLastAttempt(res.data);
-      toast(`Mock call scored: ${res.data.autoScore}/100`);
-      loadAll();
+      setSelectedAuditId(res.data.id);
+      toast(`Mock call scored: ${res.data.autoScore}/100 — opening AI Audit Coach`);
+      await loadAll();
+      setTab('audit');
     } catch (err) {
       toast(err.message || 'Failed to save pitch attempt', 'error');
     } finally {
@@ -447,13 +462,23 @@ export function PitchingPracticePage() {
         </button>
         <button
           type="button"
+          onClick={() => setTab('audit')}
+          className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
+            tab === 'audit' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <Sparkles className="w-4 h-4" />
+          AI Audit & Visual Feedback
+        </button>
+        <button
+          type="button"
           onClick={() => setTab('workbook')}
           className={`px-3.5 py-2 rounded-lg text-sm font-semibold inline-flex items-center gap-2 transition-colors ${
             tab === 'workbook' ? 'bg-slate-900 text-white' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
           }`}
         >
           <Database className="w-4 h-4" />
-          Dummy Leads & Workbook Practice ({leads.length})
+          Dummy Leads & Workbook ({leads.length})
         </button>
         <button
           type="button"
@@ -463,7 +488,7 @@ export function PitchingPracticePage() {
           }`}
         >
           <Headphones className="w-4 h-4" />
-          Legacy Call Audit Reviews
+          Legacy Call Audits
         </button>
       </div>
 
@@ -496,6 +521,24 @@ export function PitchingPracticePage() {
                 </button>
               );
             })}
+          </div>
+
+          {/* Experience / Skill Level Selector for Personalized AI Coaching */}
+          <div className="card p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-slate-800">Role / Experience Level (for AI Coaching Coach)</p>
+              <p className="text-[11px] text-slate-500">Tailors post-call polite feedback and suggested phrasing to your level.</p>
+            </div>
+            <select
+              value={skillLevel}
+              disabled={callActive}
+              onChange={(e) => setSkillLevel(e.target.value)}
+              className="input text-xs sm:w-56"
+            >
+              <option value="fresher_bde">Fresher BDE</option>
+              <option value="experienced_sales">Experienced Sales Executive</option>
+              <option value="field_rep">Field-Visit Rep</option>
+            </select>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
@@ -775,7 +818,172 @@ export function PitchingPracticePage() {
         </div>
       )}
 
-      {/* TAB 2: DUMMY LEADS & WORKBOOK PRACTICE */}
+      {/* TAB 2: AI AUDIT & VISUAL FEEDBACK (V2) */}
+      {tab === 'audit' && (() => {
+        const currentAuditAttempt =
+          attempts.find((a) => a.id === selectedAuditId) ||
+          lastAttempt ||
+          attempts[0] ||
+          null;
+        const af = currentAuditAttempt?.auditFeedback || null;
+        const sb = af?.skillBreakdownJson || {};
+        const radarData = [
+          { skill: 'Pitch Clarity', score: sb.clarity ?? 0 },
+          { skill: 'Tone & Confidence', score: sb.tone ?? 0 },
+          { skill: 'Active Discovery', score: sb.discovery ?? 0 },
+          { skill: 'Objection Handling', score: sb.objection_handling ?? 0 },
+          { skill: 'Brand / SLA', score: sb.sop_accuracy ?? 0 },
+        ];
+        const ratio = af?.talkListenRatio || { traineePct: 50, clientPct: 50 };
+        const highlights = Array.isArray(af?.timestampedHighlightsJson) ? af.timestampedHighlightsJson : [];
+        const strengths = Array.isArray(af?.strengthsJson) ? af.strengthsJson : [];
+        const tips = Array.isArray(af?.nextAttemptTipsJson) ? af.nextAttemptTipsJson : [];
+
+        return (
+          <div className="space-y-5">
+            {!currentAuditAttempt ? (
+              <div className="card p-8 text-center space-y-2">
+                <Sparkles className="w-8 h-8 text-teal-600 mx-auto" />
+                <p className="text-sm font-bold text-slate-900">No AI Audit Report Yet</p>
+                <p className="text-xs text-slate-500">
+                  Complete any mock call in <strong>AI Mock Pitching</strong> to automatically generate your visual radar scorecard, timestamped highlights, and polite coaching summary.
+                </p>
+                <button type="button" onClick={() => setTab('pitch')} className="btn-primary text-xs mt-2">
+                  Go to AI Mock Pitching
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <Badge tone="teal">{currentAuditAttempt.scenario?.brand?.replace('_', ' ')}</Badge>
+                    <h2 className="text-base font-bold text-slate-900 mt-1">
+                      {currentAuditAttempt.scenario?.title}
+                    </h2>
+                    <p className="text-[11px] text-slate-500">
+                      {currentAuditAttempt.trainee?.fullName} • {new Date(currentAuditAttempt.createdAt).toLocaleString()} • Overall Score: <strong>{currentAuditAttempt.autoScore}/100</strong>
+                    </p>
+                  </div>
+                  <select
+                    value={currentAuditAttempt.id}
+                    onChange={(e) => setSelectedAuditId(e.target.value)}
+                    className="input text-xs sm:w-64"
+                  >
+                    {attempts.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.scenario?.personaLabel} — {a.autoScore}/100
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                  {/* Radar Chart */}
+                  <div className="lg:col-span-6 card p-5 space-y-3">
+                    <h3 className="text-sm font-bold text-slate-900">Skill Performance Radar</h3>
+                    <div className="h-64 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <RadarChart data={radarData}>
+                          <PolarGrid stroke="#e2e8f0" />
+                          <PolarAngleAxis dataKey="skill" tick={{ fontSize: 11, fill: '#334155' }} />
+                          <PolarRadiusAxis angle={30} domain={[0, 100]} tick={{ fontSize: 10 }} />
+                          <Radar name="Score" dataKey="score" stroke="#0d9488" fill="#14b8a6" fillOpacity={0.35} />
+                          <RechartsTooltip />
+                        </RadarChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+
+                  {/* Skill Bars + Talk/Listen Ratio */}
+                  <div className="lg:col-span-6 card p-5 space-y-4">
+                    <h3 className="text-sm font-bold text-slate-900">Skill Breakdown & Talk-to-Listen Ratio</h3>
+                    <div className="space-y-3">
+                      {radarData.map((row) => (
+                        <div key={row.skill} className="space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="font-medium text-slate-700">{row.skill}</span>
+                            <span className="font-bold text-slate-900">{row.score}%</span>
+                          </div>
+                          <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full ${row.score >= 75 ? 'bg-teal-600' : row.score >= 55 ? 'bg-amber-500' : 'bg-rose-500'}`}
+                              style={{ width: `${row.score}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="pt-3 border-t border-slate-100 space-y-1.5">
+                      <div className="flex justify-between text-[11px] font-medium text-slate-600">
+                        <span>You spoke: {ratio.traineePct}%</span>
+                        <span>AI Client spoke: {ratio.clientPct}%</span>
+                      </div>
+                      <div className="h-3 rounded-full bg-slate-200 overflow-hidden flex">
+                        <div className="bg-teal-600 h-full" style={{ width: `${ratio.traineePct}%` }} />
+                        <div className="bg-slate-400 h-full" style={{ width: `${ratio.clientPct}%` }} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Polite, Personalized Coaching Card */}
+                <div className="card p-5 bg-teal-50/60 border-teal-200 space-y-4">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-teal-700" />
+                    <h3 className="text-sm font-bold text-teal-950">Polite AI Coaching Summary</h3>
+                  </div>
+                  <p className="text-xs text-teal-950 leading-relaxed">
+                    {af?.politeFeedbackText || currentAuditAttempt.aiFeedback}
+                  </p>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="bg-white rounded-xl p-3.5 border border-emerald-200 space-y-1.5">
+                      <p className="text-[11px] font-bold uppercase text-emerald-800">What You Did Well</p>
+                      <ul className="space-y-1 text-xs text-slate-700 list-disc list-inside">
+                        {strengths.map((s, i) => <li key={i}>{s}</li>)}
+                      </ul>
+                    </div>
+                    <div className="bg-white rounded-xl p-3.5 border border-amber-200 space-y-1.5">
+                      <p className="text-[11px] font-bold uppercase text-amber-800">Gentle Tips for Next Attempt</p>
+                      <ul className="space-y-1 text-xs text-slate-700 list-disc list-inside">
+                        {tips.map((t, i) => <li key={i}>{t}</li>)}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Timestamped Highlight Timeline */}
+                <div className="card p-5 space-y-3">
+                  <h3 className="text-sm font-bold text-slate-900">Timestamped Call Highlight Timeline</h3>
+                  <div className="space-y-2.5">
+                    {highlights.map((h, i) => (
+                      <div
+                        key={i}
+                        className={`p-3 rounded-xl border text-xs space-y-1 ${
+                          h.type === 'strength'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                            : 'bg-amber-50 border-amber-200 text-amber-950'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold">{h.label}</span>
+                          <span className="text-[11px] font-semibold opacity-75">
+                            {formatDuration(h.timestampSec || 0)}
+                          </span>
+                        </div>
+                        <p className="italic opacity-90">"{h.quote}"</p>
+                        <p className="opacity-90">{h.note}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* TAB 3: DUMMY LEADS & WORKBOOK PRACTICE */}
       {tab === 'workbook' && (
         <div className="space-y-5">
           <div className="card p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">

@@ -947,31 +947,49 @@ model PitchScenario {
 }
 
 model PitchAttempt {
-  id              String        @id @default(cuid())
-  scenarioId      String
-  scenario        PitchScenario @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
-  traineeId       String
-  trainee         User          @relation("PitchAttemptTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
-  audioUrl        String?
-  durationSeconds Int           @default(0)
-  transcriptJson  Json          @default("[]")
-  autoScore       Float?
-  branchScore     Json?
-  aiFeedback      String?
-  scoringMode     String        @default("rule_based")
-  trainerScore    Float?
-  trainerFeedback String?
-  reviewedById    String?
-  reviewedBy      User?         @relation("PitchAttemptReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
-  reviewedAt      DateTime?
-  isPractice      Boolean       @default(true)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id                String           @id @default(cuid())
+  scenarioId        String
+  scenario          PitchScenario    @relation(fields: [scenarioId], references: [id], onDelete: Cascade)
+  traineeId         String
+  trainee           User             @relation("PitchAttemptTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  traineeSkillLevel String           @default("fresher_bde")
+  audioUrl          String?
+  durationSeconds   Int              @default(0)
+  transcriptJson    Json             @default("[]")
+  autoScore         Float?
+  branchScore       Json?
+  aiFeedback        String?
+  scoringMode       String           @default("rule_based")
+  trainerScore      Float?
+  trainerFeedback   String?
+  reviewedById      String?
+  reviewedBy        User?            @relation("PitchAttemptReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime?
+  isPractice        Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  auditFeedback     AiAuditFeedback?
 
   @@index([scenarioId])
   @@index([traineeId])
   @@index([createdAt])
   @@map("pitch_attempts")
+}
+
+model AiAuditFeedback {
+  id                        String       @id @default(cuid())
+  attemptId                 String       @unique
+  attempt                   PitchAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  skillBreakdownJson        Json         @default("{}")
+  timestampedHighlightsJson Json         @default("[]")
+  strengthsJson             Json         @default("[]")
+  politeFeedbackText        String
+  nextAttemptTipsJson       Json         @default("[]")
+  talkListenRatio           Json         @default("{}")
+  createdAt                 DateTime     @default(now())
+
+  @@map("ai_audit_feedback")
 }
 
 model SandboxLead {
