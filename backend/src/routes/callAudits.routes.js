@@ -166,7 +166,7 @@ router.post(
         title: 'Call Audit Submitted',
         message: `${req.user.fullName} submitted "${scenario.title}" (Auto-score: ${autoScore}%).`,
         type: 'TRAINING',
-        link: '/call-audits',
+        link: '/pitching-practice',
       });
     }
 

@@ -67,7 +67,10 @@ export function CallAuditsPage() {
         const upRes = await api.post('/uploads', fd, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
-        const baseOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
+        const baseOrigin = (
+          import.meta.env.VITE_API_URL ||
+          (import.meta.env.PROD ? 'https://pre-onboarding.onrender.com/api/v1' : 'http://localhost:5000/api/v1')
+        ).replace(/\/api\/v1\/?$/, '');
         resolvedAudioUrl = `${baseOrigin}${upRes.data.url}`;
       }
 

@@ -181,6 +181,7 @@ router.post(
         type: 'TRAINING',
         title: 'New Pitching Practice Attempt',
         message: `${req.user.fullName} completed "${scenario.title}" (AI Score: ${scoreResult.autoScore}/100).`,
+        link: '/pitching-practice',
         sendEmail: false,
       });
     }
@@ -197,6 +198,14 @@ router.get(
     const where = { isPractice: true };
     if (!STAFF_ROLES.includes(req.user.role)) {
       where.traineeId = req.user.id;
+    } else if (req.user.role === 'TRAINER_MANAGER') {
+      where.trainee = {
+        OR: [
+          { trainerId: req.user.id },
+          ...(req.user.departmentId ? [{ departmentId: req.user.departmentId }] : []),
+        ],
+      };
+      if (req.query.traineeId) where.traineeId = String(req.query.traineeId);
     } else if (req.query.traineeId) {
       where.traineeId = String(req.query.traineeId);
     }
@@ -225,9 +234,19 @@ router.patch(
   asyncHandler(async (req, res) => {
     const existing = await prisma.pitchAttempt.findUnique({
       where: { id: req.params.id },
-      include: { scenario: { select: { title: true } } },
+      include: {
+        scenario: { select: { title: true } },
+        trainee: { select: { id: true, trainerId: true, departmentId: true } },
+      },
     });
     if (!existing) throw new AppError('Pitch attempt not found', 404);
+    if (
+      req.user.role === 'TRAINER_MANAGER' &&
+      existing.trainee?.trainerId !== req.user.id &&
+      (!req.user.departmentId || existing.trainee?.departmentId !== req.user.departmentId)
+    ) {
+      throw new AppError('Insufficient permissions to review this trainee pitch attempt', 403);
+    }
 
     const updated = await prisma.pitchAttempt.update({
       where: { id: existing.id },
@@ -250,6 +269,7 @@ router.patch(
       type: 'FEEDBACK',
       title: 'Pitching Practice Reviewed',
       message: `${req.user.fullName} reviewed "${existing.scenario.title}" (Trainer Score: ${req.body.trainerScore}/100).`,
+      link: '/pitching-practice',
       sendEmail: false,
     });
 
@@ -323,6 +343,17 @@ router.post(
       },
     });
 
+    if (req.user.trainerId) {
+      await createNotification({
+        userId: req.user.trainerId,
+        type: 'TRAINING',
+        title: 'New Workbook Practice Log',
+        message: `${req.user.fullName} logged a practice call for "${lead.companyName}" (${req.body.outcome.replace(/_/g, ' ')}).`,
+        link: '/pitching-practice',
+        sendEmail: false,
+      });
+    }
+
     res.status(201).json({ success: true, data: log });
   })
 );
@@ -335,6 +366,14 @@ router.get(
     const where = { isPractice: true };
     if (!STAFF_ROLES.includes(req.user.role)) {
       where.traineeId = req.user.id;
+    } else if (req.user.role === 'TRAINER_MANAGER') {
+      where.trainee = {
+        OR: [
+          { trainerId: req.user.id },
+          ...(req.user.departmentId ? [{ departmentId: req.user.departmentId }] : []),
+        ],
+      };
+      if (req.query.traineeId) where.traineeId = String(req.query.traineeId);
     } else if (req.query.traineeId) {
       where.traineeId = String(req.query.traineeId);
     }
