@@ -12,29 +12,35 @@ if (env.smtp.host && env.smtp.user && env.smtp.pass) {
   });
 }
 
-async function createNotification({ userId, title, message, type = 'INFO', link = null, sendEmail = false }) {
+async function sendEmail({ to, subject, text }) {
+  if (!transporter || !to) return false;
+  try {
+    await transporter.sendMail({
+      from: env.smtp.from,
+      to,
+      subject,
+      text,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function createNotification({ userId, title, message, type = 'INFO', link = null, sendEmail: shouldSendEmail = false }) {
   if (!userId) return null;
   const notif = await prisma.notification.create({
     data: { userId, title, message, type, link },
   });
 
-  if (sendEmail && transporter) {
-    try {
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-      if (user?.email) {
-        await transporter.sendMail({
-          from: env.smtp.from,
-          to: user.email,
-          subject: `[OnboardPro] ${title}`,
-          text: message,
-        });
-      }
-    } catch {
-      // SMTP delivery is optional; never fail in-app notification
+  if (shouldSendEmail && transporter) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (user?.email) {
+      await sendEmail({ to: user.email, subject: `[OnboardPro] ${title}`, text: message });
     }
   }
 
   return notif;
 }
 
-module.exports = { createNotification };
+module.exports = { createNotification, sendEmail };

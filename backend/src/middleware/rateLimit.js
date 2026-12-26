@@ -3,7 +3,7 @@ const env = require('../config/env');
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: env.nodeEnv === 'test' ? 1000 : 25,
+  max: env.nodeEnv === 'test' ? 1000 : 100,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: 'Too many login attempts. Please try again in 15 minutes.' },

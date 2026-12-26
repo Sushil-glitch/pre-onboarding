@@ -10,6 +10,7 @@ const { authenticate } = require('../middleware/auth');
 const { loginLimiter } = require('../middleware/rateLimit');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { logActivity } = require('../utils/audit');
+const { sendEmail } = require('../utils/notifications');
 
 const router = express.Router();
 
@@ -180,6 +181,11 @@ router.post(
       await prisma.user.update({
         where: { id: user.id },
         data: { resetToken: hashToken(rawReset), resetTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000) },
+      });
+      await sendEmail({
+        to: user.email,
+        subject: '[OnboardPro] Password Reset Token',
+        text: `Use this password reset token within 1 hour: ${rawReset}`,
       });
     }
     res.json({ success: true, message: 'If an account exists, password reset instructions have been issued.' });
