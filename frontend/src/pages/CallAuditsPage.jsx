@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Play, Pause, CheckSquare, MessageSquare, Plus } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -26,7 +26,10 @@ export function CallAuditsPage() {
     transcriptText: 'Agent (00:02): Thank you for calling Support, this call may be recorded. How can I help?',
     criterion: 'Agent stated greeting and recording disclosure',
     expectedPass: true,
+    audioFile: null,
+    audioUrl: '',
   });
+  const audioRef = useRef(null);
   const [responses, setResponses] = useState({});
   const [notes, setNotes] = useState('');
   const [playing, setPlaying] = useState(false);
@@ -57,10 +60,22 @@ export function CallAuditsPage() {
   const handleCreateScenario = async (e) => {
     e.preventDefault();
     try {
+      let resolvedAudioUrl = createForm.audioUrl?.trim() || null;
+      if (createForm.audioFile) {
+        const fd = new FormData();
+        fd.append('file', createForm.audioFile);
+        const upRes = await api.post('/uploads', fd, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        const baseOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
+        resolvedAudioUrl = `${baseOrigin}${upRes.data.url}`;
+      }
+
       const res = await api.post('/call-audits/scenarios', {
         title: createForm.title,
         description: createForm.description,
         callType: createForm.callType,
+        audioUrl: resolvedAudioUrl,
         departmentId: createForm.departmentId || departments[0]?.id,
         durationSeconds: Number(createForm.durationSeconds),
         transcript: createForm.transcriptText.split('\n').filter(Boolean).map((line, i) => ({
@@ -95,6 +110,15 @@ export function CallAuditsPage() {
   }, []);
 
   useEffect(() => {
+    if (activeScenario?.audioUrl && audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+      if (playing) {
+        audioRef.current.play().catch(() => {});
+      } else {
+        audioRef.current.pause();
+      }
+      return;
+    }
     if (!playing || !activeScenario) return;
     const id = setInterval(() => {
       setProgressSec((prev) => {
@@ -181,6 +205,20 @@ export function CallAuditsPage() {
               <option value="false">Expert Answer: Fail</option>
             </select>
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input
+              type="file"
+              accept="audio/*"
+              onChange={(e) => setCreateForm({ ...createForm, audioFile: e.target.files?.[0] || null })}
+              className="px-3 py-1.5 text-xs border border-slate-300 rounded-md"
+            />
+            <input
+              placeholder="Or Audio URL (optional)"
+              value={createForm.audioUrl}
+              onChange={(e) => setCreateForm({ ...createForm, audioUrl: e.target.value })}
+              className="px-3 py-1.5 text-xs border border-slate-300 rounded-md"
+            />
+          </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
             <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Save Scenario</button>
@@ -222,6 +260,15 @@ export function CallAuditsPage() {
             </div>
 
             <div className="bg-slate-50 border border-slate-200 rounded-md p-3 space-y-2">
+              {activeScenario.audioUrl && (
+                <audio
+                  ref={audioRef}
+                  src={activeScenario.audioUrl}
+                  onTimeUpdate={(e) => setProgressSec(Math.floor(e.currentTarget.currentTime))}
+                  onEnded={() => setPlaying(false)}
+                  className="hidden"
+                />
+              )}
               <div className="flex items-center gap-3">
                 <button
                   type="button"
@@ -235,7 +282,11 @@ export function CallAuditsPage() {
                   min={0}
                   max={activeScenario.durationSeconds}
                   value={progressSec}
-                  onChange={(e) => setProgressSec(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextSec = Number(e.target.value);
+                    setProgressSec(nextSec);
+                    if (audioRef.current) audioRef.current.currentTime = nextSec;
+                  }}
                   className="flex-1 accent-teal-600"
                 />
                 <select

@@ -19,6 +19,7 @@ import {
   Menu,
   X,
   CheckCheck,
+  Settings,
 } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -35,6 +36,7 @@ const NAV_ITEMS = [
   { to: '/assessments/final', label: 'Final Assessments', icon: Award, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/attempts', label: 'Attempt History', icon: History, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/feedback-retraining', label: 'Feedback & Retraining', icon: MessageSquareWarning, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/settings', label: 'Settings & Logs', icon: Settings, roles: ['SUPER_ADMIN', 'HR'] },
 ];
 
 const QUICK_SWITCH_ROLES = [

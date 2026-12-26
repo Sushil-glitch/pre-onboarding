@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Clock, Play, CheckCircle2, XCircle, Plus, Flag, UserPlus } from 'lucide-react';
+import { Clock, Play, CheckCircle2, XCircle, Plus, Flag, UserPlus, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -33,6 +33,17 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
   answersRef.current = answers;
   flaggedRef.current = flagged;
 
+  const emptyQuestion = () => ({
+    questionType: 'MCQ',
+    category: 'General',
+    prompt: '',
+    options: ['', '', '', ''],
+    correctOptionIndex: 0,
+    correctIndices: [0],
+    points: 25,
+    explanation: '',
+  });
+
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({
     title: '',
@@ -41,12 +52,8 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
     durationMinutes: 15,
     passingScore: 70,
     maxAttempts: type === 'FINAL' ? 3 : 10,
-    qPrompt: '',
-    qOpt0: '',
-    qOpt1: '',
-    qOpt2: '',
-    qOpt3: '',
-    qCorrect: 0,
+    randomizeOrder: false,
+    questions: [emptyQuestion()],
   });
 
   const load = async () => {
@@ -147,6 +154,54 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
   const handleCreate = async (e) => {
     e.preventDefault();
     try {
+      const formattedQuestions = createForm.questions.map((q, idx) => {
+        if (q.questionType === 'DESCRIPTIVE') {
+          return {
+            questionType: 'DESCRIPTIVE',
+            category: q.category || 'General',
+            prompt: q.prompt,
+            options: [],
+            points: Number(q.points) || 25,
+            explanation: q.explanation || null,
+            orderIndex: idx + 1,
+          };
+        }
+        if (q.questionType === 'TRUE_FALSE') {
+          return {
+            questionType: 'TRUE_FALSE',
+            category: q.category || 'General',
+            prompt: q.prompt,
+            options: ['True', 'False'],
+            correctOptionIndex: Number(q.correctOptionIndex) || 0,
+            points: Number(q.points) || 25,
+            explanation: q.explanation || null,
+            orderIndex: idx + 1,
+          };
+        }
+        if (q.questionType === 'MULTI_SELECT') {
+          return {
+            questionType: 'MULTI_SELECT',
+            category: q.category || 'General',
+            prompt: q.prompt,
+            options: q.options.filter(Boolean),
+            correctIndices: q.correctIndices?.length ? q.correctIndices : [0],
+            points: Number(q.points) || 25,
+            explanation: q.explanation || null,
+            orderIndex: idx + 1,
+          };
+        }
+        return {
+          questionType: 'MCQ',
+          category: q.category || 'General',
+          prompt: q.prompt,
+          options: q.options.filter(Boolean),
+          correctOptionIndex: Number(q.correctOptionIndex) || 0,
+          points: Number(q.points) || 25,
+          explanation: q.explanation || null,
+          orderIndex: idx + 1,
+        };
+      });
+
       await api.post('/assessments', {
         title: createForm.title,
         description: createForm.description,
@@ -155,21 +210,35 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
         durationMinutes: Number(createForm.durationMinutes),
         passingScore: Number(createForm.passingScore),
         maxAttempts: Number(createForm.maxAttempts),
-        questions: [
-          {
-            questionType: 'MCQ',
-            prompt: createForm.qPrompt,
-            options: [createForm.qOpt0, createForm.qOpt1, createForm.qOpt2, createForm.qOpt3],
-            correctOptionIndex: Number(createForm.qCorrect),
-            points: 100,
-          },
-        ],
+        randomizeOrder: Boolean(createForm.randomizeOrder),
+        questions: formattedQuestions,
       });
       toast('Assessment created');
       setShowCreate(false);
+      setCreateForm({
+        title: '',
+        description: '',
+        departmentId: '',
+        durationMinutes: 15,
+        passingScore: 70,
+        maxAttempts: type === 'FINAL' ? 3 : 10,
+        randomizeOrder: false,
+        questions: [emptyQuestion()],
+      });
       load();
     } catch (err) {
       toast(err.message || 'Failed to create assessment', 'error');
+    }
+  };
+
+  const handleDeleteAssessment = async (a) => {
+    if (!window.confirm(`Delete assessment "${a.title}"?`)) return;
+    try {
+      await api.delete(`/assessments/${a.id}`);
+      toast('Assessment deleted');
+      load();
+    } catch (err) {
+      toast(err.message || 'Delete failed', 'error');
     }
   };
 
@@ -395,7 +464,7 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
       )}
 
       {showCreate && isStaff && (
-        <form onSubmit={handleCreate} className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+        <form onSubmit={handleCreate} className="bg-white border border-slate-200 rounded-lg p-4 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <input required placeholder="Assessment Title" value={createForm.title} onChange={(e) => setCreateForm({ ...createForm, title: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
             <select value={createForm.departmentId} onChange={(e) => setCreateForm({ ...createForm, departmentId: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
@@ -403,25 +472,143 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
             <div className="flex gap-2">
-              <input type="number" min={1} required value={createForm.durationMinutes} onChange={(e) => setCreateForm({ ...createForm, durationMinutes: e.target.value })} className="w-1/2 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Mins" />
-              <input type="number" min={1} max={100} required value={createForm.passingScore} onChange={(e) => setCreateForm({ ...createForm, passingScore: e.target.value })} className="w-1/2 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Pass %" />
+              <input type="number" min={1} required value={createForm.durationMinutes} onChange={(e) => setCreateForm({ ...createForm, durationMinutes: e.target.value })} className="w-1/3 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Mins" title="Duration (mins)" />
+              <input type="number" min={1} max={100} required value={createForm.passingScore} onChange={(e) => setCreateForm({ ...createForm, passingScore: e.target.value })} className="w-1/3 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Pass %" title="Passing Score %" />
+              <input type="number" min={1} max={50} required value={createForm.maxAttempts} onChange={(e) => setCreateForm({ ...createForm, maxAttempts: e.target.value })} className="w-1/3 px-2 py-1.5 text-xs border border-slate-300 rounded-md" placeholder="Attempts" title="Max Attempts" />
             </div>
           </div>
-          <input required placeholder="Description" value={createForm.description} onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
-          <div className="border-t border-slate-200 pt-3 space-y-2">
-            <input required placeholder="Initial Question Prompt" value={createForm.qPrompt} onChange={(e) => setCreateForm({ ...createForm, qPrompt: e.target.value })} className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
-            <div className="grid grid-cols-2 gap-2">
-              <input required placeholder="Option A" value={createForm.qOpt0} onChange={(e) => setCreateForm({ ...createForm, qOpt0: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
-              <input required placeholder="Option B" value={createForm.qOpt1} onChange={(e) => setCreateForm({ ...createForm, qOpt1: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
-              <input required placeholder="Option C" value={createForm.qOpt2} onChange={(e) => setCreateForm({ ...createForm, qOpt2: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
-              <input required placeholder="Option D" value={createForm.qOpt3} onChange={(e) => setCreateForm({ ...createForm, qOpt3: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+          <div className="flex flex-wrap items-center gap-3">
+            <input required placeholder="Description" value={createForm.description} onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })} className="flex-1 min-w-[240px] px-3 py-1.5 text-xs border border-slate-300 rounded-md" />
+            <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+              <input type="checkbox" checked={createForm.randomizeOrder} onChange={(e) => setCreateForm({ ...createForm, randomizeOrder: e.target.checked })} className="accent-teal-600" />
+              Randomize Questions
+            </label>
+          </div>
+
+          <div className="border-t border-slate-200 pt-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-slate-800">Questions ({createForm.questions.length})</h3>
+              <button
+                type="button"
+                onClick={() => setCreateForm({ ...createForm, questions: [...createForm.questions, emptyQuestion()] })}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md font-medium"
+              >
+                <Plus className="h-3 w-3" />
+                Add Question
+              </button>
             </div>
-            <select value={createForm.qCorrect} onChange={(e) => setCreateForm({ ...createForm, qCorrect: e.target.value })} className="px-3 py-1.5 text-xs border border-slate-300 rounded-md">
-              <option value={0}>Correct: Option A</option>
-              <option value={1}>Correct: Option B</option>
-              <option value={2}>Correct: Option C</option>
-              <option value={3}>Correct: Option D</option>
-            </select>
+
+            {createForm.questions.map((q, qIdx) => {
+              const updateQ = (patch) => {
+                const next = [...createForm.questions];
+                next[qIdx] = { ...next[qIdx], ...patch };
+                setCreateForm({ ...createForm, questions: next });
+              };
+              return (
+                <div key={qIdx} className="p-3 rounded-md border border-slate-200 bg-slate-50/50 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-700">Question {qIdx + 1}</span>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={q.questionType}
+                        onChange={(e) => updateQ({ questionType: e.target.value })}
+                        className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                      >
+                        <option value="MCQ">MCQ (Single)</option>
+                        <option value="MULTI_SELECT">Multi-Select</option>
+                        <option value="TRUE_FALSE">True / False</option>
+                        <option value="DESCRIPTIVE">Descriptive (Manual Eval)</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={1}
+                        value={q.points}
+                        onChange={(e) => updateQ({ points: e.target.value })}
+                        className="w-16 px-2 py-1 text-xs border border-slate-300 rounded bg-white"
+                        title="Points"
+                      />
+                      {createForm.questions.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setCreateForm({ ...createForm, questions: createForm.questions.filter((_, i) => i !== qIdx) })}
+                          className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                          title="Remove question"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <input
+                    required
+                    placeholder="Question prompt..."
+                    value={q.prompt}
+                    onChange={(e) => updateQ({ prompt: e.target.value })}
+                    className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                  />
+                  {['MCQ', 'MULTI_SELECT'].includes(q.questionType) && (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        {q.options.map((opt, optIdx) => (
+                          <input
+                            key={optIdx}
+                            required
+                            placeholder={`Option ${String.fromCharCode(65 + optIdx)}`}
+                            value={opt}
+                            onChange={(e) => {
+                              const nextOpts = [...q.options];
+                              nextOpts[optIdx] = e.target.value;
+                              updateQ({ options: nextOpts });
+                            }}
+                            className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                          />
+                        ))}
+                      </div>
+                      {q.questionType === 'MCQ' ? (
+                        <select
+                          value={q.correctOptionIndex}
+                          onChange={(e) => updateQ({ correctOptionIndex: Number(e.target.value) })}
+                          className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                        >
+                          {q.options.map((_, i) => (
+                            <option key={i} value={i}>Correct: Option {String.fromCharCode(65 + i)}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                          <span>Correct Options:</span>
+                          {q.options.map((_, i) => (
+                            <label key={i} className="inline-flex items-center gap-1">
+                              <input
+                                type="checkbox"
+                                checked={(q.correctIndices || []).includes(i)}
+                                onChange={(e) => {
+                                  const cur = q.correctIndices || [];
+                                  const next = e.target.checked ? [...cur, i] : cur.filter((x) => x !== i);
+                                  updateQ({ correctIndices: next });
+                                }}
+                                className="accent-teal-600"
+                              />
+                              {String.fromCharCode(65 + i)}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {q.questionType === 'TRUE_FALSE' && (
+                    <select
+                      value={q.correctOptionIndex}
+                      onChange={(e) => updateQ({ correctOptionIndex: Number(e.target.value) })}
+                      className="px-3 py-1.5 text-xs border border-slate-300 rounded-md bg-white"
+                    >
+                      <option value={0}>Correct: True</option>
+                      <option value={1}>Correct: False</option>
+                    </select>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={() => setShowCreate(false)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
@@ -465,6 +652,15 @@ export function AssessmentsPage({ type = 'PRACTICE' }) {
                   )}
                 </div>
                 <div className="flex items-center gap-2">
+                  {['SUPER_ADMIN', 'HR'].includes(user.role) && (
+                    <button
+                      onClick={() => handleDeleteAssessment(a)}
+                      className="inline-flex items-center gap-1 px-2 py-1.5 border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-medium rounded-md"
+                      title="Delete Assessment"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  )}
                   {isStaff && (
                     <button
                       onClick={() => {

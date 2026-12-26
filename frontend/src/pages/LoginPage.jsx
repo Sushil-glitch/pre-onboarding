@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Lock, Mail, AlertCircle, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
-import { wakeUpBackend } from '../api/client';
+import { api, wakeUpBackend } from '../api/client';
 
 export function LoginPage() {
   const { user, login } = useAuth();
@@ -13,6 +13,15 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotStep, setForgotStep] = useState('request');
+  const [forgotEmail, setForgotEmail] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
+  const [forgotMsg, setForgotMsg] = useState('');
+  const [forgotErr, setForgotErr] = useState('');
+  const [forgotBusy, setForgotBusy] = useState(false);
 
   useEffect(() => {
     wakeUpBackend();
@@ -114,6 +123,22 @@ export function LoginPage() {
             </div>
           </div>
 
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                setForgotOpen(true);
+                setForgotEmail(email);
+                setForgotMsg('');
+                setForgotErr('');
+                setForgotStep('request');
+              }}
+              className="text-xs font-medium text-teal-700 hover:text-teal-900"
+            >
+              Forgot password?
+            </button>
+          </div>
+
           <button
             type="submit"
             disabled={submitting}
@@ -127,6 +152,105 @@ export function LoginPage() {
           Accounts are provisioned by HR or Super Admin. Contact support if you need access.
         </p>
       </motion.div>
+
+      {forgotOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-lg p-5 w-full max-w-md space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">
+                {forgotStep === 'request' ? 'Request Password Reset' : 'Enter Reset Token'}
+              </h2>
+              <button type="button" onClick={() => setForgotOpen(false)} className="text-xs text-slate-500 hover:text-slate-900">
+                Close
+              </button>
+            </div>
+            {forgotMsg && <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 p-2.5 rounded">{forgotMsg}</p>}
+            {forgotErr && <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 p-2.5 rounded">{forgotErr}</p>}
+
+            {forgotStep === 'request' ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setForgotErr('');
+                  setForgotMsg('');
+                  setForgotBusy(true);
+                  try {
+                    const res = await api.post('/auth/forgot-password', { email: forgotEmail });
+                    setForgotMsg(res.message || 'Password reset instructions issued.');
+                    setForgotStep('reset');
+                  } catch (err) {
+                    setForgotErr(err.message || 'Request failed');
+                  } finally {
+                    setForgotBusy(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <input
+                  type="email"
+                  required
+                  placeholder="Enter your work email"
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+                <div className="flex justify-between items-center">
+                  <button type="button" onClick={() => setForgotStep('reset')} className="text-xs text-slate-500 hover:text-slate-900">
+                    Already have a token?
+                  </button>
+                  <button type="submit" disabled={forgotBusy} className="px-3 py-1.5 text-xs bg-slate-900 text-white rounded-md hover:bg-slate-800 disabled:opacity-50">
+                    {forgotBusy ? 'Sending...' : 'Request Reset'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setForgotErr('');
+                  setForgotMsg('');
+                  setForgotBusy(true);
+                  try {
+                    const res = await api.post('/auth/reset-password', { token: resetToken, newPassword: resetPassword });
+                    setForgotMsg(res.message || 'Password reset successful. You can now sign in.');
+                  } catch (err) {
+                    setForgotErr(err.message || 'Reset failed');
+                  } finally {
+                    setForgotBusy(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                <input
+                  required
+                  minLength={10}
+                  placeholder="Reset Token"
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="New Password (min 6 chars)"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-md"
+                />
+                <div className="flex justify-between items-center">
+                  <button type="button" onClick={() => setForgotStep('request')} className="text-xs text-slate-500 hover:text-slate-900">
+                    Back
+                  </button>
+                  <button type="submit" disabled={forgotBusy} className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700 disabled:opacity-50">
+                    {forgotBusy ? 'Resetting...' : 'Reset Password'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

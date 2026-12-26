@@ -17,6 +17,7 @@ const MockSalesPage = lazy(() => import('./pages/MockSalesPage').then((m) => ({ 
 const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage })));
 const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ default: m.AttemptsPage })));
 const FeedbackRetrainingPage = lazy(() => import('./pages/FeedbackRetrainingPage').then((m) => ({ default: m.FeedbackRetrainingPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
@@ -121,6 +122,14 @@ export default function App() {
               <Route path="/assessments/final" element={<AssessmentsPage type="FINAL" />} />
               <Route path="/attempts" element={<AttemptsPage />} />
               <Route path="/feedback-retraining" element={<FeedbackRetrainingPage />} />
+              <Route
+                path="/settings"
+                element={
+                  <ProtectedRoute roles={['SUPER_ADMIN', 'HR']}>
+                    <SettingsPage />
+                  </ProtectedRoute>
+                }
+              />
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />

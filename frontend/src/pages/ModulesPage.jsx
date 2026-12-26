@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Plus, BookOpen, UserPlus, Upload, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Clock, Plus, BookOpen, UserPlus, Upload, ShieldCheck, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -118,10 +118,26 @@ export function ModulesPage() {
   };
 
   const handleApproveDraft = async (mod) => {
-    const res = await api.patch(`/modules/${mod.id}`, { status: 'PUBLISHED' });
-    toast('Module verified, approved, and published!');
-    setSelected({ ...mod, status: res.data.status });
-    load();
+    try {
+      const res = await api.patch(`/modules/${mod.id}`, { status: 'PUBLISHED' });
+      toast('Module verified, approved, and published!');
+      setSelected({ ...mod, status: res.data.status });
+      load();
+    } catch (err) {
+      toast(err.message || 'Approval failed', 'error');
+    }
+  };
+
+  const handleDeleteModule = async (mod) => {
+    if (!window.confirm(`Delete module "${mod.title}"?`)) return;
+    try {
+      await api.delete(`/modules/${mod.id}`);
+      toast('Training module deleted');
+      setSelected(null);
+      load();
+    } catch (err) {
+      toast(err.message || 'Delete failed', 'error');
+    }
   };
 
   if (loading) return <Loader label="Loading training modules..." />;
@@ -230,6 +246,15 @@ export function ModulesPage() {
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                     Assign to Trainee
+                  </button>
+                )}
+                {['SUPER_ADMIN', 'HR'].includes(user.role) && (
+                  <button
+                    onClick={() => handleDeleteModule(selected)}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 border border-rose-200 hover:bg-rose-50 text-rose-700"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
                   </button>
                 )}
                 {user.role === 'TRAINEE' && (

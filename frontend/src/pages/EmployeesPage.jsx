@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Plus, Search, UserCheck, Building2, Download, Eye, EyeOff } from 'lucide-react';
+import { Plus, Search, UserCheck, Building2, Download, Eye, EyeOff, Pencil, Trash2, FileText } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -54,6 +54,11 @@ export function EmployeesPage() {
   const [onboardModal, setOnboardModal] = useState(null);
   const [onboardStatus, setOnboardStatus] = useState('ONBOARDING_APPROVED');
   const [onboardNotes, setOnboardNotes] = useState('');
+
+  const [editModal, setEditModal] = useState(null);
+  const [editForm, setEditForm] = useState({ fullName: '', phone: '', role: 'TRAINEE', accountStatus: 'ACTIVE' });
+  const [profileModal, setProfileModal] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
 
   const load = async (targetPage = page, silent = false) => {
     if (!silent) setLoading(true);
@@ -147,6 +152,48 @@ export function EmployeesPage() {
       toast('Employees CSV exported');
     } catch (err) {
       toast(err.message || 'Export failed', 'error');
+    }
+  };
+
+  const openProfile = async (u) => {
+    setProfileLoading(true);
+    setProfileModal({ fullName: u.fullName, employeeCode: u.employeeCode });
+    try {
+      const res = await api.get(`/users/${u.id}`);
+      setProfileModal(res.data);
+    } catch (err) {
+      toast(err.message || 'Failed to load profile', 'error');
+      setProfileModal(null);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
+  const handleEditUser = async (e) => {
+    e.preventDefault();
+    try {
+      await api.patch(`/users/${editModal.id}`, {
+        fullName: editForm.fullName,
+        phone: editForm.phone || null,
+        role: editForm.role,
+        accountStatus: editForm.accountStatus,
+      });
+      toast('Employee updated');
+      setEditModal(null);
+      load(page);
+    } catch (err) {
+      toast(err.message || 'Failed to update employee', 'error');
+    }
+  };
+
+  const handleDeleteUser = async (u) => {
+    if (!window.confirm(`Delete user "${u.fullName}" (${u.employeeCode})? This cannot be undone.`)) return;
+    try {
+      await api.delete(`/users/${u.id}`);
+      toast('User deleted');
+      load(page);
+    } catch (err) {
+      toast(err.message || 'Failed to delete user', 'error');
     }
   };
 
@@ -276,19 +323,43 @@ export function EmployeesPage() {
                     <td className="px-4 py-3"><Badge value={u.accountStatus} /></td>
                     <td className="px-4 py-3"><Badge value={u.onboardingStatus} /></td>
                     {canUpdateOnboarding && (
-                      <td className="px-4 py-3 text-right space-x-2">
+                      <td className="px-4 py-3 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => openProfile(u)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
+                        >
+                          <FileText className="h-3 w-3" />
+                          Profile
+                        </button>
                         {canManage && (
-                          <button
-                            onClick={() => {
-                              setAllocModal(u);
-                              setAllocDeptId(u.departmentId || (departments[0]?.id ?? ''));
-                              setAllocTrainerId(u.trainerId || '');
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
-                          >
-                            <Building2 className="h-3 w-3" />
-                            Allocate
-                          </button>
+                          <>
+                            <button
+                              onClick={() => {
+                                setEditModal(u);
+                                setEditForm({
+                                  fullName: u.fullName,
+                                  phone: u.phone || '',
+                                  role: u.role,
+                                  accountStatus: u.accountStatus,
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
+                            >
+                              <Pencil className="h-3 w-3" />
+                              Edit
+                            </button>
+                            <button
+                              onClick={() => {
+                                setAllocModal(u);
+                                setAllocDeptId(u.departmentId || (departments[0]?.id ?? ''));
+                                setAllocTrainerId(u.trainerId || '');
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 hover:bg-slate-100 text-slate-700"
+                            >
+                              <Building2 className="h-3 w-3" />
+                              Allocate
+                            </button>
+                          </>
                         )}
                         {u.role === 'TRAINEE' && (
                           <button
@@ -305,6 +376,15 @@ export function EmployeesPage() {
                           >
                             <UserCheck className="h-3 w-3" />
                             {canManage ? 'Approval' : 'Review Status'}
+                          </button>
+                        )}
+                        {user.role === 'SUPER_ADMIN' && u.id !== user.id && (
+                          <button
+                            onClick={() => handleDeleteUser(u)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded border border-rose-200 hover:bg-rose-50 text-rose-700"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete
                           </button>
                         )}
                       </td>
@@ -378,6 +458,118 @@ export function EmployeesPage() {
               <button type="submit" className="px-3 py-1.5 text-xs bg-teal-600 text-white rounded-md hover:bg-teal-700">Confirm Decision</button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Edit Employee Modal */}
+      {editModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form onSubmit={handleEditUser} className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-md space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900">Edit Employee — {editModal.employeeCode}</h3>
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Full Name</label>
+                <input required value={editForm.fullName} onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">Phone</label>
+                <input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md" placeholder="Optional" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Role</label>
+                  <select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
+                    <option value="TRAINEE">Trainee</option>
+                    <option value="TRAINER_MANAGER">Trainer / Manager</option>
+                    <option value="HR">HR</option>
+                    {user.role === 'SUPER_ADMIN' && <option value="SUPER_ADMIN">Super Admin</option>}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Account Status</label>
+                  <select value={editForm.accountStatus} onChange={(e) => setEditForm({ ...editForm, accountStatus: e.target.value })} className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md">
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setEditModal(null)} className="px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100 rounded-md">Cancel</button>
+              <button type="submit" className="px-3 py-1.5 text-xs bg-slate-900 text-white rounded-md hover:bg-slate-800">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Trainee Profile & Status History Modal */}
+      {profileModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg border border-slate-200 p-5 w-full max-w-2xl max-h-[85vh] overflow-y-auto space-y-4">
+            <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">
+                  {profileModal.fullName} <span className="text-slate-400">({profileModal.employeeCode})</span>
+                </h3>
+                {profileModal.email && (
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {profileModal.email} · {profileModal.department?.name || 'Unassigned'}
+                  </p>
+                )}
+              </div>
+              <button type="button" onClick={() => setProfileModal(null)} className="text-xs text-slate-500 hover:text-slate-900">Close</button>
+            </div>
+
+            {profileLoading ? (
+              <Loader label="Loading trainee profile..." />
+            ) : (
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
+                    <p className="text-slate-500">Status</p>
+                    <div className="mt-1"><Badge value={profileModal.onboardingStatus} /></div>
+                  </div>
+                  <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
+                    <p className="text-slate-500">Modules Done</p>
+                    <p className="font-semibold text-slate-900 mt-1">
+                      {(profileModal.moduleProgress || []).filter((m) => m.completed).length}
+                    </p>
+                  </div>
+                  <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
+                    <p className="text-slate-500">Attempts</p>
+                    <p className="font-semibold text-slate-900 mt-1">{(profileModal.assessmentAttempts || []).length}</p>
+                  </div>
+                  <div className="p-2.5 rounded bg-slate-50 border border-slate-200">
+                    <p className="text-slate-500">Practice Subs</p>
+                    <p className="font-semibold text-slate-900 mt-1">
+                      {(profileModal.callAuditSubmissions || []).length + (profileModal.mockSalesSubmissions || []).length}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold text-slate-800 mb-2">Status History</h4>
+                  {(profileModal.statusHistory || []).length === 0 ? (
+                    <p className="text-slate-500">No status changes recorded.</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {profileModal.statusHistory.map((h) => (
+                        <div key={h.id} className="p-2 rounded border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-medium text-slate-900">{h.toStatus.replace(/_/g, ' ')}</span>
+                            {h.reason && <span className="text-slate-600"> — {h.reason}</span>}
+                          </div>
+                          <span className="text-[11px] text-slate-500">
+                            {h.changedBy?.fullName || 'System'} · {new Date(h.createdAt).toLocaleString()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
