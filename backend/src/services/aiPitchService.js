@@ -296,7 +296,40 @@ function ruleBasedScore({ scenario, transcript, traineeSkillLevel = 'fresher_bde
 }
 
 const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS) || 12000;
-const GROQ_FALLBACK_MODEL = 'llama-3.3-70b-versatile';
+let cachedGroqModel = null;
+
+async function discoverGroqChatModel(apiKey) {
+  if (cachedGroqModel) return cachedGroqModel;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const resp = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const ids = (data.data || [])
+      .map((m) => String(m.id || ''))
+      .filter(
+        (id) =>
+          id &&
+          !/whisper|tts|playai|guard|embed|moderation|orpheus|safeguard|prompt-guard/i.test(id)
+      );
+    if (ids.length === 0) return null;
+    const preferred =
+      ids.find((id) => /llama/i.test(id)) ||
+      ids.find((id) => /gpt-oss|qwen|gemma|mixtral|deepseek/i.test(id)) ||
+      ids[0];
+    cachedGroqModel = preferred;
+    console.log(`[aiPitchService] Auto-selected active Groq model: ${preferred}`);
+    return preferred;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function extractJsonObject(raw) {
   const cleaned = String(raw || '')
@@ -344,16 +377,20 @@ async function fetchLlmOnce({ url, apiKey, model, systemPrompt, userPrompt, json
 }
 
 async function callOpenAiCompatible(opts) {
+  const effectiveModel = opts.provider === 'groq' && cachedGroqModel ? cachedGroqModel : opts.model;
   try {
-    return await fetchLlmOnce(opts);
+    return await fetchLlmOnce({ ...opts, model: effectiveModel });
   } catch (err) {
     const isGroqModelError =
       opts.provider === 'groq' &&
-      opts.model !== GROQ_FALLBACK_MODEL &&
       (err.status === 400 || err.status === 404) &&
       /model/i.test(err.message || '');
     if (isGroqModelError) {
-      return await fetchLlmOnce({ ...opts, model: GROQ_FALLBACK_MODEL });
+      cachedGroqModel = null;
+      const discovered = await discoverGroqChatModel(opts.apiKey);
+      if (discovered && discovered !== effectiveModel) {
+        return await fetchLlmOnce({ ...opts, model: discovered });
+      }
     }
     throw err;
   }
