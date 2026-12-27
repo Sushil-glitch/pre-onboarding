@@ -1225,7 +1225,7 @@ export function PitchingPracticePage() {
 
             <div className="p-2.5 rounded-lg bg-teal-50 border border-teal-200 text-[11px] text-teal-900 inline-flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>Saved strictly to the isolated <strong>practice sandbox</strong> (`isPractice = true`).</span>
+              <span>Saved strictly to the isolated <strong>practice sandbox</strong> (<code>isPractice = true</code>).</span>
             </div>
 
             <form onSubmit={handleSaveWorkbookLog} className="space-y-4">

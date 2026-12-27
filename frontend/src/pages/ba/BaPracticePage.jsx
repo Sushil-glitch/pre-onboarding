@@ -449,7 +449,7 @@ export function BaPracticePage() {
                     <p><strong>Expected Lift:</strong> {goldExample.expectedLift}</p>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500">Complete your first submission on the left to compare against Akshara\'s reference BRD.</p>
+                  <p className="text-xs text-slate-500">Complete your first submission on the left to compare against Akshara's reference BRD.</p>
                 )}
               </div>
 
