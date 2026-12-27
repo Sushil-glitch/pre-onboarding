@@ -181,6 +181,8 @@ export function LoginPage() {
                 { label: 'Trainer (Callers)', email: 'trainer.sales.ae@gmail.com', pass: 'trainer@123' },
                 { label: 'Employee (Audit/DA)', email: 'employee.ae@gmail.com', pass: 'employee@123' },
                 { label: 'Employee (Tech)', email: 'employee.tech.ae@gmail.com', pass: 'employee@123' },
+                { label: 'Employee (BA)', email: 'employee.ba.ae@gmail.com', pass: 'employee@123' },
+                { label: 'Employee (DA/DAS)', email: 'employee.da.ae@gmail.com', pass: 'employee@123' },
               ].map((acct) => (
                 <button
                   key={acct.email}

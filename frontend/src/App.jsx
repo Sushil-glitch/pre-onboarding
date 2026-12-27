@@ -14,6 +14,8 @@ const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage').then((m) =>
 const ModulesPage = lazy(() => import('./pages/ModulesPage').then((m) => ({ default: m.ModulesPage })));
 const CallAuditsPage = lazy(() => import('./pages/CallAuditsPage').then((m) => ({ default: m.CallAuditsPage })));
 const PitchingPracticePage = lazy(() => import('./pages/PitchingPracticePage').then((m) => ({ default: m.PitchingPracticePage })));
+const BaPracticePage = lazy(() => import('./pages/ba/BaPracticePage').then((m) => ({ default: m.BaPracticePage })));
+const DaPracticePage = lazy(() => import('./pages/da/DaPracticePage').then((m) => ({ default: m.DaPracticePage })));
 const MockSalesPage = lazy(() => import('./pages/MockSalesPage').then((m) => ({ default: m.MockSalesPage })));
 const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage })));
 const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ default: m.AttemptsPage })));
@@ -60,6 +62,12 @@ function TraineeDashboardGate() {
   const { user } = useAuth();
   if (user?.department?.code === 'TECHNOLOGY') {
     return <Navigate to="/tech/dashboard" replace />;
+  }
+  if (user?.department?.code === 'BUSINESS_ANALYST') {
+    return <Navigate to="/ba-practice" replace />;
+  }
+  if (user?.department?.code === 'DATA_ANALYST') {
+    return <Navigate to="/da-practice" replace />;
   }
   return <DashboardPage />;
 }
@@ -135,6 +143,8 @@ export default function App() {
               />
               <Route path="/modules" element={<ModulesPage />} />
               <Route path="/pitching-practice" element={<PitchingPracticePage />} />
+              <Route path="/ba-practice" element={<BaPracticePage />} />
+              <Route path="/da-practice" element={<DaPracticePage />} />
               <Route path="/call-audits" element={<Navigate to="/pitching-practice" replace />} />
               <Route path="/mock-sales" element={<MockSalesPage />} />
               <Route path="/assessments/practice" element={<AssessmentsPage type="PRACTICE" />} />

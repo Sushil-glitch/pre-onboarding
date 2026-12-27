@@ -226,6 +226,16 @@ model User {
   pitchAttempts         PitchAttempt[]          @relation("PitchAttemptTrainee")
   reviewedPitchAttempts PitchAttempt[]          @relation("PitchAttemptReviewer")
   workbookPracticeLogs  WorkbookPracticeLog[]   @relation("WorkbookLogTrainee")
+  baProgress            BaProgress[]            @relation("BaProgressTrainee")
+  baCompetitorMatrices  BaCompetitorMatrix[]    @relation("BaCompetitorTrainee")
+  baSectorBriefs        BaSectorBrief[]         @relation("BaSectorTrainee")
+  baAuditLoopholes      BaAuditLoophole[]       @relation("BaLoopholeTrainee")
+  baStrategySubmissions BaStrategySubmission[]  @relation("BaStrategyTrainee")
+  baStrategyReviews     BaStrategySubmission[]  @relation("BaStrategyReviewer")
+  daProgress            DaProgress[]            @relation("DaProgressTrainee")
+  daSubmissions         DaSubmission[]          @relation("DaSubmissionTrainee")
+  daSubmissionReviews   DaSubmission[]          @relation("DaSubmissionReviewer")
+  daCallAuditLogs       DaCallAuditLog[]        @relation("DaAuditTrainee")
 
   @@index([role])
   @@index([departmentId])
@@ -1031,4 +1041,186 @@ model WorkbookPracticeLog {
   @@index([outcome])
   @@index([isPractice])
   @@map("workbook_practice_logs")
+}
+
+// ============================================================
+// Business Analyst (BA) 15-Day Practice Portal Models
+// ============================================================
+
+model BaProgress {
+  id          String    @id @default(cuid())
+  traineeId   String
+  trainee     User      @relation("BaProgressTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  dayNumber   Int
+  moduleKey   String
+  status      String    @default("in_progress") // locked | in_progress | submitted | reviewed
+  notes       String?
+  isPractice  Boolean   @default(true)
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime  @default(now())
+
+  @@unique([traineeId, dayNumber])
+  @@index([traineeId])
+  @@map("ba_progress")
+}
+
+model BaCompetitorMatrix {
+  id                     String   @id @default(cuid())
+  traineeId              String
+  trainee                User     @relation("BaCompetitorTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  brand                  String   // talenty | digital_footprint | renovate_ai
+  competitorName         String
+  servicesJson           Json     @default("[]")
+  pricingNotes           String?
+  estimatedMarginNotes   String?
+  differentiationSummary String?
+  attachmentUrls         Json     @default("[]")
+  isPractice             Boolean  @default(true)
+  createdAt              DateTime @default(now())
+
+  @@index([traineeId])
+  @@index([brand])
+  @@map("ba_competitor_matrices")
+}
+
+model BaSectorBrief {
+  id                  String   @id @default(cuid())
+  traineeId           String
+  trainee             User     @relation("BaSectorTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  sandboxDatasetId    String?
+  topSectorsJson      Json     @default("[]")
+  weakSectorsJson     Json     @default("[]")
+  newSectorsProposed  Json     @default("[]")
+  strategyNotes       String
+  isPractice          Boolean  @default(true)
+  createdAt           DateTime @default(now())
+
+  @@index([traineeId])
+  @@map("ba_sector_briefs")
+}
+
+model BaAuditLoophole {
+  id             String   @id @default(cuid())
+  traineeId      String
+  trainee        User     @relation("BaLoopholeTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  sourceType     String   // call_audit | workflow | pricing
+  area           String
+  gapDescription String
+  impactLevel    String   @default("medium") // low | medium | high
+  rootCause      String?
+  proposedFix    String
+  targetTeam     String   // DA | BET | Tech | Ops | HR
+  isPractice     Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@index([traineeId])
+  @@map("ba_audit_loopholes")
+}
+
+model BaStrategySubmission {
+  id               String    @id @default(cuid())
+  traineeId        String
+  trainee          User      @relation("BaStrategyTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  deliverableType  String    // growth_plan | marketing_plan | brd
+  title            String
+  executiveSummary String
+  targetSectors    String?
+  pricingOffer     String?
+  channelPlan      String?
+  expectedLift     String?
+  fileUrl          String?
+  status           String    @default("submitted") // submitted | reviewed
+  aiFeedbackJson   Json      @default("{}")
+  trainerScore     Float?
+  trainerFeedback  String?
+  reviewedById     String?
+  reviewedBy       User?     @relation("BaStrategyReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime?
+  isPractice       Boolean   @default(true)
+  submittedAt      DateTime  @default(now())
+
+  @@index([traineeId])
+  @@map("ba_strategy_submissions")
+}
+
+// ============================================================
+// Data Analyst (DAS) 15-Day Practice Portal Models
+// ============================================================
+
+model DaSandboxDataset {
+  id                 String         @id @default(cuid())
+  datasetName        String         @unique
+  category           String         // company | employee | client | call_audit
+  description        String
+  csvContent         String
+  plantedErrorsCount Int            @default(0)
+  difficultyLevel    String         @default("beginner") // beginner | intermediate
+  isPractice         Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+
+  submissions        DaSubmission[]
+
+  @@index([category])
+  @@map("da_sandbox_datasets")
+}
+
+model DaProgress {
+  id          String    @id @default(cuid())
+  traineeId   String
+  trainee     User      @relation("DaProgressTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  dayNumber   Int
+  moduleKey   String
+  status      String    @default("in_progress") // locked | in_progress | submitted | reviewed
+  notes       String?
+  isPractice  Boolean   @default(true)
+  completedAt DateTime?
+  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime  @default(now())
+
+  @@unique([traineeId, dayNumber])
+  @@index([traineeId])
+  @@map("da_progress")
+}
+
+model DaSubmission {
+  id               String            @id @default(cuid())
+  traineeId        String
+  trainee          User              @relation("DaSubmissionTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  datasetId        String?
+  dataset          DaSandboxDataset? @relation(fields: [datasetId], references: [id], onDelete: SetNull)
+  submissionType   String            @default("data_cleaning") // data_cleaning | pos_cos_analysis | review_report | lead_validation
+  title            String
+  cleanedFileUrl   String?
+  reportFileUrl    String?
+  executiveSummary String?
+  anomaliesFound   Json              @default("[]")
+  aiFeedbackJson   Json              @default("{}")
+  status           String            @default("submitted") // submitted | reviewed
+  trainerScore     Float?
+  trainerFeedback  String?
+  reviewedById     String?
+  reviewedBy       User?             @relation("DaSubmissionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt       DateTime?
+  isPractice       Boolean           @default(true)
+  submittedAt      DateTime          @default(now())
+
+  @@index([traineeId])
+  @@map("da_submissions")
+}
+
+model DaCallAuditLog {
+  id                  String   @id @default(cuid())
+  traineeId           String
+  trainee             User     @relation("DaAuditTrainee", fields: [traineeId], references: [id], onDelete: Cascade)
+  sampleCallId        String
+  sampleCallTitle     String
+  rubricScoresJson    Json     @default("{}")
+  remarkAccuracyFlag  Boolean  @default(true)
+  auditNotes          String
+  isPractice          Boolean  @default(true)
+  createdAt           DateTime @default(now())
+
+  @@index([traineeId])
+  @@map("da_call_audit_logs")
 }

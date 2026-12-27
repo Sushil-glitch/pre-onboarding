@@ -26,6 +26,8 @@ const uploadRoutes = require('./routes/uploads.routes');
 const techOnboardingRoutes = require('./routes/techOnboarding.routes');
 const emailRoutes = require('./routes/email.routes');
 const pitchingRoutes = require('./routes/pitching.routes');
+const baRoutes = require('./routes/ba.routes');
+const daRoutes = require('./routes/da.routes');
 
 const swaggerSpec = {
   openapi: '3.0.3',
@@ -130,6 +132,8 @@ v1.use('/uploads', uploadRoutes);
 v1.use('/tech', techOnboardingRoutes);
 v1.use('/emails', emailRoutes);
 v1.use('/pitching', pitchingRoutes);
+v1.use('/ba', baRoutes);
+v1.use('/da', daRoutes);
 
 app.use('/api/v1', v1);
 
