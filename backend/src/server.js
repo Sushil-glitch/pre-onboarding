@@ -3,6 +3,7 @@ const env = require('./config/env');
 const prisma = require('./config/prisma');
 const { seedCore } = require('../prisma/seed');
 const { processPendingRetries } = require('./services/emailQueueService');
+const { processDeadlineReminders } = require('./services/deadlineReminderService');
 
 const server = app.listen(env.port, () => {
   console.log(`Pre-Onboarding API listening on port ${env.port} (${env.nodeEnv})`);
@@ -12,6 +13,9 @@ const server = app.listen(env.port, () => {
   setInterval(() => {
     processPendingRetries().catch(() => {});
   }, 2 * 60 * 1000).unref();
+  setInterval(() => {
+    processDeadlineReminders().catch(() => {});
+  }, 30 * 60 * 1000).unref();
 });
 
 process.on('SIGTERM', async () => {
