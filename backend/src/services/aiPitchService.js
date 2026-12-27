@@ -295,30 +295,68 @@ function ruleBasedScore({ scenario, transcript, traineeSkillLevel = 'fresher_bde
   };
 }
 
-async function callOpenAiCompatible({ url, apiKey, model, systemPrompt, userPrompt, jsonMode = false }) {
-  const body = {
-    model,
-    messages: [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: userPrompt },
-    ],
-    temperature: jsonMode ? 0.2 : 0.7,
-    ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-  };
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
-  if (!resp.ok) {
-    const errText = await resp.text().catch(() => '');
-    throw new Error(`LLM HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS) || 12000;
+const GROQ_FALLBACK_MODEL = 'llama-3.3-70b-versatile';
+
+function extractJsonObject(raw) {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  return JSON.parse(cleaned);
+}
+
+async function fetchLlmOnce({ url, apiKey, model, systemPrompt, userPrompt, jsonMode = false }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  try {
+    const body = {
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      temperature: jsonMode ? 0.2 : 0.7,
+      max_tokens: jsonMode ? 650 : 180,
+      ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+    };
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      const err = new Error(`LLM HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+      err.status = resp.status;
+      throw err;
+    }
+    const data = await resp.json();
+    return data.choices?.[0]?.message?.content?.trim() || '';
+  } finally {
+    clearTimeout(timer);
   }
-  const data = await resp.json();
-  return data.choices?.[0]?.message?.content?.trim() || '';
+}
+
+async function callOpenAiCompatible(opts) {
+  try {
+    return await fetchLlmOnce(opts);
+  } catch (err) {
+    const isGroqModelError =
+      opts.provider === 'groq' &&
+      opts.model !== GROQ_FALLBACK_MODEL &&
+      (err.status === 400 || err.status === 404) &&
+      /model/i.test(err.message || '');
+    if (isGroqModelError) {
+      return await fetchLlmOnce({ ...opts, model: GROQ_FALLBACK_MODEL });
+    }
+    throw err;
+  }
 }
 
 function getLlmConfig() {
@@ -397,7 +435,7 @@ Return strictly JSON with keys:
         userPrompt: fullLog,
         jsonMode: true,
       });
-      const parsed = JSON.parse(raw);
+      const parsed = extractJsonObject(raw);
       const pd = Math.max(0, Math.min(25, Number(parsed.pitchDelivery) || 0));
       const th = Math.max(0, Math.min(25, Number(parsed.toneHandling) || 0));
       const rc = Math.max(0, Math.min(25, Number(parsed.requirementCapture) || 0));
