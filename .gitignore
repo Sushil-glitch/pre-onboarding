@@ -24,4 +24,5 @@ backend/uploads/*
 
 # Generated video showcase artifacts
 brag-output/
+kt-output/
 
