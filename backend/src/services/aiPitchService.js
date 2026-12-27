@@ -313,26 +313,29 @@ async function callOpenAiCompatible({ url, apiKey, model, systemPrompt, userProm
     },
     body: JSON.stringify(body),
   });
-  if (!resp.ok) throw new Error(`LLM HTTP ${resp.status}`);
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`LLM HTTP ${resp.status}: ${errText.slice(0, 200)}`);
+  }
   const data = await resp.json();
   return data.choices?.[0]?.message?.content?.trim() || '';
 }
 
 function getLlmConfig() {
-  if (process.env.OPENAI_API_KEY) {
+  if (process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim()) {
     return {
       provider: 'openai',
       url: 'https://api.openai.com/v1/chat/completions',
-      apiKey: process.env.OPENAI_API_KEY,
-      model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+      apiKey: process.env.OPENAI_API_KEY.trim(),
+      model: (process.env.OPENAI_MODEL || 'gpt-4o-mini').trim(),
     };
   }
-  if (process.env.GROQ_API_KEY) {
+  if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim()) {
     return {
       provider: 'groq',
       url: 'https://api.groq.com/openai/v1/chat/completions',
-      apiKey: process.env.GROQ_API_KEY,
-      model: process.env.GROQ_MODEL || 'llama-3.1-8b-instant',
+      apiKey: process.env.GROQ_API_KEY.trim(),
+      model: (process.env.GROQ_MODEL || 'llama-3.1-8b-instant').trim(),
     };
   }
   return null;
@@ -358,7 +361,8 @@ Reply in 1–2 short, natural spoken sentences matching the persona tone. Never 
         userPrompt: `${historyText}\nBDE: ${traineeMessage}\nClient:`,
       });
       if (reply) return { reply, mode: llm.provider };
-    } catch {
+    } catch (err) {
+      console.warn(`[aiPitchService] ${llm.provider} reply fallback:`, err.message);
       // fall back gracefully to rule engine
     }
   }
@@ -420,7 +424,8 @@ Return strictly JSON with keys:
           talkListenRatio: computeTalkListenRatio(transcript),
         },
       };
-    } catch {
+    } catch (err) {
+      console.warn(`[aiPitchService] ${llm.provider} scoring fallback:`, err.message);
       // fall back gracefully to rule-based scoring
     }
   }
