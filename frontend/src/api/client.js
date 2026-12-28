@@ -13,7 +13,7 @@ export function wakeUpBackend() {
 const http = axios.create({
   baseURL: API_URL,
   withCredentials: true,
-  timeout: 35000,
+  timeout: 0,
   headers: { 'Content-Type': 'application/json' },
 });
 

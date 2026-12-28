@@ -1,13 +1,12 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { User, Mail, Phone, Lock, AlertCircle, ArrowLeft, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
-import { api } from '../api/client';
+import { User, Mail, Phone, Lock, AlertCircle, ArrowLeft, Eye, EyeOff, CheckCircle2, Clock } from 'lucide-react';
+import { api, wakeUpBackend } from '../api/client';
 
 const COMPANY_EMAIL_REGEX = /^[a-z0-9]+([._-][a-z0-9]+)*\.aksharaenterprises@gmail\.com$/i;
 
 export function RegisterPage() {
-  const navigate = useNavigate();
   const [form, setForm] = useState({
     fullName: '',
     email: '',
@@ -18,6 +17,11 @@ export function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [submittedInfo, setSubmittedInfo] = useState(null);
+
+  useEffect(() => {
+    wakeUpBackend();
+  }, []);
 
   const handleChange = (e) => {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -53,13 +57,7 @@ export function RegisterPage() {
         password: form.password,
         confirmPassword: form.confirmPassword,
       });
-      navigate('/pending-approval', {
-        replace: true,
-        state: {
-          statusInfo: res.data,
-          justRegistered: true,
-        },
-      });
+      setSubmittedInfo(res.data || { fullName: form.fullName.trim(), email: form.email.trim().toLowerCase(), accountStatus: 'PENDING' });
     } catch (err) {
       setError(err.message || 'Registration failed. Please check your details.');
     } finally {
@@ -97,6 +95,32 @@ export function RegisterPage() {
             New registrations start in <strong>Pending Approval</strong> status. Our Super Admin will assign your role and department before activating dashboard access.
           </span>
         </div>
+
+        {submittedInfo && (
+          <div className="mb-4 p-4 rounded-md bg-amber-50 border border-amber-300 text-xs text-amber-900 space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold text-sm text-amber-900">
+              <Clock className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>Submitted — Waiting for Approval</span>
+            </div>
+            <p className="leading-relaxed">
+              Thank you, <strong>{submittedInfo.fullName}</strong>. Your registration for{' '}
+              <strong>{submittedInfo.email}</strong> has been submitted and is currently{' '}
+              <strong>Admin Approval Pending</strong>. You will be able to access your dashboard once the Super Admin approves your account and assigns your role &amp; department.
+            </p>
+            <div className="pt-1 flex items-center gap-4">
+              <Link
+                to="/pending-approval"
+                state={{ statusInfo: submittedInfo, justRegistered: true }}
+                className="font-medium text-amber-800 underline hover:text-amber-950"
+              >
+                View approval status
+              </Link>
+              <Link to="/login" className="font-medium text-teal-800 underline hover:text-teal-950">
+                Go to Sign In
+              </Link>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 p-3 rounded-md bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs text-rose-700">
@@ -211,10 +235,14 @@ export function RegisterPage() {
 
           <button
             type="submit"
-            disabled={submitting}
-            className="w-full py-2 px-4 bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-sm font-medium rounded-md transition-colors mt-2"
+            disabled={submitting || Boolean(submittedInfo)}
+            className={`w-full py-2 px-4 text-white text-sm font-medium rounded-md transition-colors mt-2 ${
+              submittedInfo
+                ? 'bg-emerald-600 cursor-default'
+                : 'bg-slate-900 hover:bg-slate-800 disabled:opacity-60'
+            }`}
           >
-            {submitting ? 'Submitting Registration...' : 'Register for Approval'}
+            {submittedInfo ? 'Submitted' : submitting ? 'Submitting...' : 'Register for Approval'}
           </button>
         </form>
 

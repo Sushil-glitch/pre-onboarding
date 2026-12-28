@@ -134,37 +134,42 @@ router.post(
       ipAddress: req.ip,
     });
 
-    // Notify active Super Admins of new pending registration
-    const superAdmins = await prisma.user.findMany({
-      where: { role: 'SUPER_ADMIN', accountStatus: 'ACTIVE' },
-      select: { id: true },
-    });
-    await Promise.all(
-      superAdmins.map((admin) =>
-        createNotification({
-          userId: admin.id,
-          title: 'New User Registration Pending Approval',
-          message: `${user.fullName} (${user.email}) registered and is awaiting role & department approval.`,
-          type: 'ONBOARDING',
-          link: '/super-admin/users',
-          sendEmail: true,
+    // Fire-and-forget notifications & verification email so registration responds instantly
+    setImmediate(() => {
+      prisma.user
+        .findMany({
+          where: { role: 'SUPER_ADMIN', accountStatus: 'ACTIVE' },
+          select: { id: true },
         })
-      )
-    ).catch(() => {});
+        .then((superAdmins) =>
+          Promise.all(
+            superAdmins.map((admin) =>
+              createNotification({
+                userId: admin.id,
+                title: 'New User Registration Pending Approval',
+                message: `${user.fullName} (${user.email}) registered and is awaiting role & department approval.`,
+                type: 'ONBOARDING',
+                link: '/super-admin/users',
+                sendEmail: true,
+              })
+            )
+          )
+        )
+        .catch(() => {});
 
-    // Send verification email if SMTP is configured
-    if (env.smtp.host) {
-      const verifyUrl = `${env.app.frontendUrl}/pending-approval?verifyToken=${rawVerifyToken}`;
-      await sendEmail({
-        to: user.email,
-        subject: `[${env.app.companyName}] Verify Your Email Address`,
-        text: `Hello ${user.fullName},\n\nThank you for registering on ${env.app.companyName}. Please verify your email address within 24 hours by opening:\n${verifyUrl}\n\nYour account is currently pending Super Admin approval. You will be notified once a role and department are assigned.`,
-      }).catch(() => {});
-    }
+      if (env.smtp.host) {
+        const verifyUrl = `${env.app.frontendUrl}/pending-approval?verifyToken=${rawVerifyToken}`;
+        sendEmail({
+          to: user.email,
+          subject: `[${env.app.companyName}] Verify Your Email Address`,
+          text: `Hello ${user.fullName},\n\nThank you for registering on ${env.app.companyName}. Please verify your email address within 24 hours by opening:\n${verifyUrl}\n\nYour account is currently pending Super Admin approval. You will be notified once a role and department are assigned.`,
+        }).catch(() => {});
+      }
+    });
 
     res.status(201).json({
       success: true,
-      message: 'Registration submitted! Your account is pending Super Admin approval.',
+      message: 'Submitted! Waiting for Super Admin approval.',
       data: {
         ...user,
         dashboardPath: '/pending-approval',
