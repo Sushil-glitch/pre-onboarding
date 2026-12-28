@@ -465,22 +465,25 @@ router.post(
       ipAddress: req.ip,
     });
 
-    await createNotification({
-      userId: updated.id,
-      title: 'Account Approved',
-      message: `Your account has been approved as ${updated.role}${dept ? ` (${dept.name})` : ''}. You can now access your dashboard.`,
-      type: 'ONBOARDING',
-      link: '/dashboard',
-      sendEmail: true,
-    });
-
-    if (env.smtp.host) {
-      await sendEmail({
-        to: updated.email,
-        subject: `[${env.app.companyName}] Your Account Has Been Approved`,
-        text: `Hello ${updated.fullName},\n\nYour registration on ${env.app.companyName} has been approved.\nRole: ${updated.role}\nDepartment: ${dept?.name || 'All Departments'}\n\nSign in here: ${env.app.frontendUrl}/login`,
+    // Non-blocking notification & approval email so Super Admin UI responds immediately
+    setImmediate(() => {
+      createNotification({
+        userId: updated.id,
+        title: 'Account Approved',
+        message: `Your account has been approved as ${updated.role}${dept ? ` (${dept.name})` : ''}. You can now access your dashboard.`,
+        type: 'ONBOARDING',
+        link: '/dashboard',
+        sendEmail: false,
       }).catch(() => {});
-    }
+
+      if (env.smtp.host) {
+        sendEmail({
+          to: updated.email,
+          subject: `[${env.app.companyName}] Your Account Has Been Approved`,
+          text: `Hello ${updated.fullName},\n\nYour registration on ${env.app.companyName} has been approved.\nRole: ${updated.role}\nDepartment: ${dept?.name || 'All Departments'}\n\nSign in here: ${env.app.frontendUrl}/login`,
+        }).catch(() => {});
+      }
+    });
 
     res.json({ success: true, message: 'User approved and activated.', data: updated });
   })
@@ -519,11 +522,13 @@ router.post(
     });
 
     if (env.smtp.host) {
-      await sendEmail({
-        to: updated.email,
-        subject: `[${env.app.companyName}] Update on Your Registration`,
-        text: `Hello ${updated.fullName},\n\nYour registration on ${env.app.companyName} was not approved at this time.\nReason: ${req.body.reason.trim()}\n\nIf you believe this is a mistake, please contact ${env.app.supportEmail}.`,
-      }).catch(() => {});
+      setImmediate(() => {
+        sendEmail({
+          to: updated.email,
+          subject: `[${env.app.companyName}] Update on Your Registration`,
+          text: `Hello ${updated.fullName},\n\nYour registration on ${env.app.companyName} was not approved at this time.\nReason: ${req.body.reason.trim()}\n\nIf you believe this is a mistake, please contact ${env.app.supportEmail}.`,
+        }).catch(() => {});
+      });
     }
 
     res.json({ success: true, message: 'User registration rejected.', data: updated });
