@@ -20,10 +20,17 @@ const loginSchema = z.object({
   password: z.string().min(6),
 });
 
+const COMPANY_EMAIL_REGEX = /^[a-z0-9]+([._-][a-z0-9]+)*\.aksharaenterprises@gmail\.com$/i;
+
 const registerSchema = z
   .object({
     fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
-    email: z.string().trim().email('Enter a valid email address').max(180),
+    email: z
+      .string()
+      .trim()
+      .email('Enter a valid email address')
+      .max(180)
+      .regex(COMPANY_EMAIL_REGEX, 'Email must follow the format: name.aksharaenterprises@gmail.com'),
     phone: z.string().trim().max(30).optional().nullable(),
     password: z.string().min(8, 'Password must be at least 8 characters').max(128),
     confirmPassword: z.string().min(8, 'Confirm password is required').max(128),

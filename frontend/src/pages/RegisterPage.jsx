@@ -4,6 +4,8 @@ import { motion } from 'motion/react';
 import { User, Mail, Phone, Lock, AlertCircle, ArrowLeft, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
 import { api } from '../api/client';
 
+const COMPANY_EMAIL_REGEX = /^[a-z0-9]+([._-][a-z0-9]+)*\.aksharaenterprises@gmail\.com$/i;
+
 export function RegisterPage() {
   const navigate = useNavigate();
   const [form, setForm] = useState({
@@ -27,6 +29,10 @@ export function RegisterPage() {
 
     if (form.fullName.trim().length < 2) {
       setError('Full name must be at least 2 characters.');
+      return;
+    }
+    if (!COMPANY_EMAIL_REGEX.test(form.email.trim().toLowerCase())) {
+      setError('Email must follow the format: name.aksharaenterprises@gmail.com');
       return;
     }
     if (form.password.length < 8) {
@@ -130,10 +136,13 @@ export function RegisterPage() {
                 required
                 value={form.email}
                 onChange={handleChange}
-                placeholder="name.ae@gmail.com"
+                placeholder="name.aksharaenterprises@gmail.com"
                 className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
               />
             </div>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Format: <span className="font-medium text-slate-700">name.aksharaenterprises@gmail.com</span>
+            </p>
           </div>
 
           <div>
