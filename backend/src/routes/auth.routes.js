@@ -7,16 +7,34 @@ const prisma = require('../config/prisma');
 const env = require('../config/env');
 const validate = require('../middleware/validate');
 const { authenticate } = require('../middleware/auth');
-const { loginLimiter } = require('../middleware/rateLimit');
+const { loginLimiter, registerLimiter } = require('../middleware/rateLimit');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { logActivity } = require('../utils/audit');
-const { sendEmail } = require('../utils/notifications');
+const { sendEmail, createNotification } = require('../utils/notifications');
+const { getDashboardPathForUser } = require('../utils/roleTrack');
 
 const router = express.Router();
 
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
+});
+
+const registerSchema = z
+  .object({
+    fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(120),
+    email: z.string().trim().email('Enter a valid email address').max(180),
+    phone: z.string().trim().max(30).optional().nullable(),
+    password: z.string().min(8, 'Password must be at least 8 characters').max(128),
+    confirmPassword: z.string().min(8, 'Confirm password is required').max(128),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
+
+const verifyEmailSchema = z.object({
+  token: z.string().min(10),
 });
 
 const changePasswordSchema = z.object({
@@ -32,7 +50,11 @@ function hashToken(raw) {
 }
 
 function signAccessToken(user) {
-  return jwt.sign({ sub: user.id, role: user.role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn });
+  return jwt.sign(
+    { sub: user.id, role: user.role, tv: user.tokenVersion || 0 },
+    env.jwtSecret,
+    { expiresIn: env.jwtExpiresIn }
+  );
 }
 
 async function issueRefreshToken(userId, res) {
@@ -51,6 +73,174 @@ async function issueRefreshToken(userId, res) {
   return rawToken;
 }
 
+// Public self-registration (always PENDING, no role or department assigned)
+router.post(
+  '/register',
+  registerLimiter,
+  validate(registerSchema),
+  asyncHandler(async (req, res) => {
+    const normalizedEmail = req.body.email.trim().toLowerCase();
+    const existing = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+    if (existing) {
+      throw new AppError('An account with this email already exists.', 409);
+    }
+
+    const passwordHash = await bcrypt.hash(req.body.password, 12);
+    const rawVerifyToken = crypto.randomBytes(32).toString('hex');
+    const verifyExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const pendingCode = `REG-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+    const user = await prisma.user.create({
+      data: {
+        employeeCode: pendingCode,
+        fullName: req.body.fullName.trim(),
+        email: normalizedEmail,
+        phone: req.body.phone ? req.body.phone.trim() : null,
+        passwordHash,
+        role: null,
+        departmentId: null,
+        accountStatus: 'PENDING',
+        emailVerified: false,
+        emailVerificationToken: hashToken(rawVerifyToken),
+        emailVerificationExpiresAt: verifyExpiresAt,
+        registeredAt: new Date(),
+        onboardingStatus: 'NOT_STARTED',
+        mustChangePassword: false,
+      },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        phone: true,
+        accountStatus: true,
+        emailVerified: true,
+        registeredAt: true,
+      },
+    });
+
+    await logActivity({
+      userId: user.id,
+      action: 'USER_REGISTERED',
+      entityType: 'User',
+      entityId: user.id,
+      metadata: { email: user.email, status: 'PENDING' },
+      ipAddress: req.ip,
+    });
+
+    // Notify active Super Admins of new pending registration
+    const superAdmins = await prisma.user.findMany({
+      where: { role: 'SUPER_ADMIN', accountStatus: 'ACTIVE' },
+      select: { id: true },
+    });
+    await Promise.all(
+      superAdmins.map((admin) =>
+        createNotification({
+          userId: admin.id,
+          title: 'New User Registration Pending Approval',
+          message: `${user.fullName} (${user.email}) registered and is awaiting role & department approval.`,
+          type: 'ONBOARDING',
+          link: '/super-admin/users',
+          sendEmail: true,
+        })
+      )
+    ).catch(() => {});
+
+    // Send verification email if SMTP is configured
+    if (env.smtp.host) {
+      const verifyUrl = `${env.app.frontendUrl}/pending-approval?verifyToken=${rawVerifyToken}`;
+      await sendEmail({
+        to: user.email,
+        subject: `[${env.app.companyName}] Verify Your Email Address`,
+        text: `Hello ${user.fullName},\n\nThank you for registering on ${env.app.companyName}. Please verify your email address within 24 hours by opening:\n${verifyUrl}\n\nYour account is currently pending Super Admin approval. You will be notified once a role and department are assigned.`,
+      }).catch(() => {});
+    }
+
+    res.status(201).json({
+      success: true,
+      message: 'Registration submitted! Your account is pending Super Admin approval.',
+      data: {
+        ...user,
+        dashboardPath: '/pending-approval',
+      },
+    });
+  })
+);
+
+router.post(
+  '/verify-email',
+  registerLimiter,
+  validate(verifyEmailSchema),
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findFirst({
+      where: {
+        emailVerificationToken: hashToken(req.body.token),
+        emailVerificationExpiresAt: { gt: new Date() },
+      },
+      select: { id: true, fullName: true, email: true, accountStatus: true },
+    });
+    if (!user) throw new AppError('Invalid or expired email verification link.', 400);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        emailVerified: true,
+        emailVerificationToken: null,
+        emailVerificationExpiresAt: null,
+      },
+    });
+    await logActivity({ userId: user.id, action: 'EMAIL_VERIFIED', entityType: 'User', entityId: user.id, ipAddress: req.ip });
+    res.json({
+      success: true,
+      message:
+        user.accountStatus === 'PENDING'
+          ? 'Email verified! Your account is still awaiting Super Admin approval.'
+          : 'Email verified successfully.',
+    });
+  })
+);
+
+router.post(
+  '/registration-status',
+  loginLimiter,
+  validate(loginSchema),
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.findUnique({
+      where: { email: req.body.email.trim().toLowerCase() },
+      select: {
+        id: true,
+        fullName: true,
+        email: true,
+        passwordHash: true,
+        accountStatus: true,
+        emailVerified: true,
+        rejectionReason: true,
+        registeredAt: true,
+        approvedAt: true,
+        role: true,
+        department: { select: { name: true, code: true } },
+      },
+    });
+    if (!user) throw new AppError('Invalid email or password', 401);
+    const valid = await bcrypt.compare(req.body.password, user.passwordHash);
+    if (!valid) throw new AppError('Invalid email or password', 401);
+
+    res.json({
+      success: true,
+      data: {
+        fullName: user.fullName,
+        email: user.email,
+        accountStatus: user.accountStatus,
+        emailVerified: user.emailVerified,
+        rejectionReason: user.rejectionReason,
+        registeredAt: user.registeredAt,
+        approvedAt: user.approvedAt,
+        role: user.role,
+        department: user.department,
+      },
+    });
+  })
+);
+
 router.post(
   '/login',
   loginLimiter,
@@ -58,25 +248,63 @@ router.post(
   asyncHandler(async (req, res) => {
     const { email, password } = req.body;
     const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
+      where: { email: email.trim().toLowerCase() },
       include: { department: { select: { id: true, name: true, code: true } } },
     });
 
     if (!user) throw new AppError('Invalid email or password', 401);
-    if (user.accountStatus === 'INACTIVE') throw new AppError('Your account has been deactivated', 403);
-    if (user.accountStatus === 'SUSPENDED') throw new AppError('Your account has been suspended. Contact your administrator.', 403);
-    if (user.accountStatus === 'INVITED') throw new AppError('Please accept your invitation and set your password first.', 403);
 
     const valid = await bcrypt.compare(password, user.passwordHash);
     if (!valid) throw new AppError('Invalid email or password', 401);
+
+    if (user.accountStatus === 'PENDING') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_PENDING',
+        message: 'Your account is pending Super Admin approval.',
+        statusInfo: {
+          fullName: user.fullName,
+          email: user.email,
+          accountStatus: user.accountStatus,
+          emailVerified: user.emailVerified,
+          registeredAt: user.registeredAt,
+        },
+      });
+    }
+    if (user.accountStatus === 'REJECTED') {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_REJECTED',
+        message: user.rejectionReason
+          ? `Your registration was rejected: ${user.rejectionReason}`
+          : 'Your registration was rejected. Contact your administrator.',
+        statusInfo: {
+          fullName: user.fullName,
+          email: user.email,
+          accountStatus: user.accountStatus,
+          rejectionReason: user.rejectionReason,
+          registeredAt: user.registeredAt,
+        },
+      });
+    }
+    if (user.accountStatus === 'INACTIVE') throw new AppError('Your account has been deactivated', 403);
+    if (user.accountStatus === 'SUSPENDED') throw new AppError('Your account has been suspended. Contact your administrator.', 403);
+    if (user.accountStatus === 'INVITED') throw new AppError('Please accept your invitation and set your password first.', 403);
+    if (!user.role) throw new AppError('No role has been assigned to your account yet. Contact Super Admin.', 403);
 
     await prisma.user.update({ where: { id: user.id }, data: { lastActivityAt: new Date() } }).catch(() => {});
     const token = signAccessToken(user);
     await issueRefreshToken(user.id, res);
     await logActivity({ userId: user.id, action: 'USER_LOGIN', ipAddress: req.ip });
 
-    const { passwordHash, resetToken, resetTokenExpiresAt, ...safeUser } = user;
-    res.json({ success: true, data: { token, user: safeUser } });
+    const { passwordHash, resetToken, resetTokenExpiresAt, emailVerificationToken, emailVerificationExpiresAt, inviteToken, inviteTokenExpiresAt, ...safeUser } = user;
+    res.json({
+      success: true,
+      data: {
+        token,
+        user: { ...safeUser, dashboardPath: getDashboardPathForUser(safeUser) },
+      },
+    });
   })
 );
 
@@ -94,7 +322,7 @@ router.post(
     if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
       throw new AppError('Invalid or expired refresh token', 401);
     }
-    if (stored.user.accountStatus !== 'ACTIVE') {
+    if (stored.user.accountStatus !== 'ACTIVE' || !stored.user.role) {
       throw new AppError('Account is not active', 403);
     }
 
@@ -135,6 +363,9 @@ router.get(
         email: true,
         role: true,
         accountStatus: true,
+        emailVerified: true,
+        registeredAt: true,
+        rejectionReason: true,
         mustChangePassword: true,
         phone: true,
         joiningDate: true,
@@ -152,7 +383,7 @@ router.get(
         createdAt: true,
       },
     });
-    res.json({ success: true, data: user });
+    res.json({ success: true, data: { ...user, dashboardPath: getDashboardPathForUser(user) } });
   })
 );
 
@@ -213,7 +444,13 @@ router.post(
     const passwordHash = await bcrypt.hash(req.body.newPassword, 10);
     await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash, resetToken: null, resetTokenExpiresAt: null, mustChangePassword: false },
+      data: {
+        passwordHash,
+        resetToken: null,
+        resetTokenExpiresAt: null,
+        mustChangePassword: false,
+        tokenVersion: { increment: 1 },
+      },
     });
     await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
     res.json({ success: true, message: 'Password reset successful' });

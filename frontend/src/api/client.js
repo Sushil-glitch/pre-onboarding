@@ -71,6 +71,8 @@ http.interceptors.response.use(
       'Request failed';
     const err = new Error(message);
     err.status = status;
+    err.code = error.response?.data?.code || null;
+    err.statusInfo = error.response?.data?.statusInfo || null;
     err.details = error.response?.data?.details || null;
     throw err;
   }

@@ -9,6 +9,8 @@ const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
 const { logActivity, recordStatusChange } = require('../utils/audit');
 const { queueTemplateEmail } = require('../services/emailQueueService');
+const { validateRoleTrack } = require('../utils/roleTrack');
+const { sendEmail } = require('../utils/notifications');
 const env = require('../config/env');
 
 const router = express.Router();
@@ -60,7 +62,7 @@ const updateUserSchema = z.object({
   fullName: z.string().min(2).max(120).optional(),
   phone: z.string().max(30).optional().nullable(),
   role: z.enum(['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE']).optional(),
-  accountStatus: z.enum(['INVITED', 'ACTIVE', 'INACTIVE', 'SUSPENDED']).optional(),
+  accountStatus: z.enum(['PENDING', 'INVITED', 'ACTIVE', 'REJECTED', 'INACTIVE', 'SUSPENDED']).optional(),
   departmentId: z.string().optional().nullable(),
   specialization: z.enum(SPECIALIZATIONS).optional().nullable(),
   reportingManager: z.string().max(120).optional().nullable(),
@@ -86,6 +88,9 @@ const safeUserSelect = {
   email: true,
   role: true,
   accountStatus: true,
+  emailVerified: true,
+  registeredAt: true,
+  rejectionReason: true,
   mustChangePassword: true,
   phone: true,
   joiningDate: true,
@@ -104,9 +109,31 @@ const safeUserSelect = {
   approvedBy: { select: { id: true, fullName: true } },
   approvedAt: true,
   createdAt: true,
+  updatedAt: true,
 };
 
 router.use(authenticate);
+
+// Super Admin User Management summary counts (real DB counts)
+router.get(
+  '/summary',
+  authorize('SUPER_ADMIN', 'HR'),
+  asyncHandler(async (req, res) => {
+    const [total, pending, active, rejected, suspended, invited, inactive] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.count({ where: { accountStatus: 'PENDING' } }),
+      prisma.user.count({ where: { accountStatus: 'ACTIVE' } }),
+      prisma.user.count({ where: { accountStatus: 'REJECTED' } }),
+      prisma.user.count({ where: { accountStatus: 'SUSPENDED' } }),
+      prisma.user.count({ where: { accountStatus: 'INVITED' } }),
+      prisma.user.count({ where: { accountStatus: 'INACTIVE' } }),
+    ]);
+    res.json({
+      success: true,
+      data: { total, pending, active, rejected, suspended, invited, inactive },
+    });
+  })
+);
 
 // List employees with pagination, search, and filters
 router.get(
@@ -320,17 +347,40 @@ router.patch(
       throw new AppError('You cannot modify your own role or account status', 403);
     }
     const { trainingDeadline, onboardingStartDate, ...rest } = req.body;
-    const prev = await prisma.user.findUnique({ where: { id: req.params.id }, select: { trainerId: true } });
+    const prev = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      select: { trainerId: true, role: true, departmentId: true, accountStatus: true },
+    });
+    if (!prev) throw new AppError('User not found', 404);
+
+    // Validate role-track combination when role or department changes
+    if (req.body.role !== undefined || req.body.departmentId !== undefined) {
+      const targetRole = req.body.role !== undefined ? req.body.role : prev.role;
+      const targetDeptId = req.body.departmentId !== undefined ? req.body.departmentId : prev.departmentId;
+      let targetDeptCode = null;
+      if (targetDeptId) {
+        const dept = await prisma.department.findUnique({ where: { id: targetDeptId }, select: { code: true } });
+        if (!dept) throw new AppError('Selected department not found', 404);
+        targetDeptCode = dept.code;
+      }
+      if (targetRole) {
+        const check = validateRoleTrack(targetRole, targetDeptCode);
+        if (!check.valid) throw new AppError(check.message, 422);
+      }
+    }
+
+    const invalidateSession = Boolean(req.body.role || req.body.accountStatus || req.body.departmentId !== undefined);
     const user = await prisma.user.update({
       where: { id: req.params.id },
       data: {
         ...rest,
+        ...(invalidateSession ? { tokenVersion: { increment: 1 } } : {}),
         ...(onboardingStartDate !== undefined ? { onboardingStartDate: onboardingStartDate ? new Date(onboardingStartDate) : null } : {}),
         ...(trainingDeadline !== undefined ? { trainingDeadline: trainingDeadline ? new Date(trainingDeadline) : null } : {}),
       },
       select: safeUserSelect,
     });
-    if (req.body.role || req.body.accountStatus || req.body.departmentId !== undefined) {
+    if (invalidateSession) {
       await prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
     }
     if (rest.trainerId && rest.trainerId !== prev?.trainerId) {
@@ -353,8 +403,193 @@ router.patch(
         sendEmail: true,
       });
     }
-    await logActivity({ userId: req.user.id, action: 'USER_UPDATED', entityType: 'User', entityId: user.id });
+    await logActivity({ userId: req.user.id, action: 'USER_UPDATED', entityType: 'User', entityId: user.id, metadata: { role: user.role, accountStatus: user.accountStatus, departmentId: user.departmentId } });
     res.json({ success: true, data: user });
+  })
+);
+
+const approveRegistrationSchema = z.object({
+  role: z.enum(['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE']),
+  departmentId: z.string().optional().nullable(),
+  specialization: z.enum(SPECIALIZATIONS).optional().nullable(),
+  trainerId: z.string().optional().nullable(),
+  employeeCode: z.string().min(2).max(30).optional(),
+});
+
+const rejectRegistrationSchema = z.object({
+  reason: z.string().trim().min(3, 'Please provide a rejection reason').max(500),
+});
+
+// Super Admin: Approve & activate pending/rejected user with role + track
+router.post(
+  '/:id/approve',
+  authorize('SUPER_ADMIN'),
+  validate(approveRegistrationSchema),
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw new AppError('User not found', 404);
+
+    let dept = null;
+    if (req.body.departmentId) {
+      dept = await prisma.department.findUnique({ where: { id: req.body.departmentId } });
+      if (!dept) throw new AppError('Department not found', 404);
+    }
+
+    const check = validateRoleTrack(req.body.role, dept?.code || null);
+    if (!check.valid) throw new AppError(check.message, 422);
+
+    const updated = await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        role: req.body.role,
+        departmentId: dept?.id || null,
+        specialization: req.body.specialization || null,
+        trainerId: req.body.trainerId || null,
+        ...(req.body.employeeCode ? { employeeCode: req.body.employeeCode.trim().toUpperCase() } : {}),
+        accountStatus: 'ACTIVE',
+        rejectionReason: null,
+        approvedById: req.user.id,
+        approvedAt: new Date(),
+        tokenVersion: { increment: 1 },
+      },
+      select: safeUserSelect,
+    });
+
+    await prisma.refreshToken.updateMany({ where: { userId: updated.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await logActivity({
+      userId: req.user.id,
+      action: 'USER_APPROVED',
+      entityType: 'User',
+      entityId: updated.id,
+      metadata: { role: updated.role, department: dept?.code || 'ALL', previousStatus: existing.accountStatus },
+      ipAddress: req.ip,
+    });
+
+    await createNotification({
+      userId: updated.id,
+      title: 'Account Approved',
+      message: `Your account has been approved as ${updated.role}${dept ? ` (${dept.name})` : ''}. You can now access your dashboard.`,
+      type: 'ONBOARDING',
+      link: '/dashboard',
+      sendEmail: true,
+    });
+
+    if (env.smtp.host) {
+      await sendEmail({
+        to: updated.email,
+        subject: `[${env.app.companyName}] Your Account Has Been Approved`,
+        text: `Hello ${updated.fullName},\n\nYour registration on ${env.app.companyName} has been approved.\nRole: ${updated.role}\nDepartment: ${dept?.name || 'All Departments'}\n\nSign in here: ${env.app.frontendUrl}/login`,
+      }).catch(() => {});
+    }
+
+    res.json({ success: true, message: 'User approved and activated.', data: updated });
+  })
+);
+
+// Super Admin: Reject registration with reason
+router.post(
+  '/:id/reject',
+  authorize('SUPER_ADMIN'),
+  validate(rejectRegistrationSchema),
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw new AppError('User not found', 404);
+    if (existing.id === req.user.id) throw new AppError('You cannot reject your own account.', 403);
+
+    const updated = await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        accountStatus: 'REJECTED',
+        rejectionReason: req.body.reason.trim(),
+        role: null,
+        departmentId: null,
+        tokenVersion: { increment: 1 },
+      },
+      select: safeUserSelect,
+    });
+
+    await prisma.refreshToken.updateMany({ where: { userId: updated.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await logActivity({
+      userId: req.user.id,
+      action: 'USER_REJECTED',
+      entityType: 'User',
+      entityId: updated.id,
+      metadata: { reason: req.body.reason.trim(), previousStatus: existing.accountStatus },
+      ipAddress: req.ip,
+    });
+
+    if (env.smtp.host) {
+      await sendEmail({
+        to: updated.email,
+        subject: `[${env.app.companyName}] Update on Your Registration`,
+        text: `Hello ${updated.fullName},\n\nYour registration on ${env.app.companyName} was not approved at this time.\nReason: ${req.body.reason.trim()}\n\nIf you believe this is a mistake, please contact ${env.app.supportEmail}.`,
+      }).catch(() => {});
+    }
+
+    res.json({ success: true, message: 'User registration rejected.', data: updated });
+  })
+);
+
+// Super Admin: Suspend account immediately (invalidates all tokens)
+router.post(
+  '/:id/suspend',
+  authorize('SUPER_ADMIN'),
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!existing) throw new AppError('User not found', 404);
+    if (existing.id === req.user.id) throw new AppError('You cannot suspend your own account.', 403);
+
+    const updated = await prisma.user.update({
+      where: { id: existing.id },
+      data: { accountStatus: 'SUSPENDED', tokenVersion: { increment: 1 } },
+      select: safeUserSelect,
+    });
+
+    await prisma.refreshToken.updateMany({ where: { userId: updated.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await logActivity({
+      userId: req.user.id,
+      action: 'USER_SUSPENDED',
+      entityType: 'User',
+      entityId: updated.id,
+      metadata: { previousStatus: existing.accountStatus },
+      ipAddress: req.ip,
+    });
+
+    res.json({ success: true, message: 'Account suspended and active sessions invalidated.', data: updated });
+  })
+);
+
+// Super Admin: Reactivate suspended/inactive account
+router.post(
+  '/:id/reactivate',
+  authorize('SUPER_ADMIN'),
+  asyncHandler(async (req, res) => {
+    const existing = await prisma.user.findUnique({
+      where: { id: req.params.id },
+      include: { department: { select: { code: true } } },
+    });
+    if (!existing) throw new AppError('User not found', 404);
+    if (!existing.role) throw new AppError('Assign a role and department using Approve before reactivating.', 422);
+
+    const check = validateRoleTrack(existing.role, existing.department?.code || null);
+    if (!check.valid) throw new AppError(check.message, 422);
+
+    const updated = await prisma.user.update({
+      where: { id: existing.id },
+      data: { accountStatus: 'ACTIVE', rejectionReason: null, tokenVersion: { increment: 1 } },
+      select: safeUserSelect,
+    });
+
+    await logActivity({
+      userId: req.user.id,
+      action: 'USER_REACTIVATED',
+      entityType: 'User',
+      entityId: updated.id,
+      metadata: { previousStatus: existing.accountStatus },
+      ipAddress: req.ip,
+    });
+
+    res.json({ success: true, message: 'Account reactivated.', data: updated });
   })
 );
 

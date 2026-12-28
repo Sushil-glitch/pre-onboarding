@@ -16,8 +16,10 @@ enum Role {
 }
 
 enum AccountStatus {
+  PENDING
   INVITED
   ACTIVE
+  REJECTED
   INACTIVE
   SUSPENDED
 }
@@ -155,8 +157,14 @@ model User {
   fullName            String
   email               String           @unique
   passwordHash        String
-  role                Role             @default(TRAINEE)
+  role                Role?
   accountStatus       AccountStatus    @default(ACTIVE)
+  emailVerified       Boolean          @default(false)
+  emailVerificationToken     String?
+  emailVerificationExpiresAt DateTime?
+  registeredAt        DateTime?
+  rejectionReason     String?
+  tokenVersion        Int              @default(0)
   mustChangePassword  Boolean          @default(false)
   resetToken          String?
   resetTokenExpiresAt DateTime?
@@ -242,6 +250,7 @@ model User {
   @@index([specialization])
   @@index([onboardingStatus])
   @@index([accountStatus])
+  @@index([registeredAt])
 }
 
 model RefreshToken {

@@ -26,6 +26,8 @@ const authenticate = asyncHandler(async (req, res, next) => {
       email: true,
       role: true,
       accountStatus: true,
+      emailVerified: true,
+      tokenVersion: true,
       mustChangePassword: true,
       departmentId: true,
       specialization: true,
@@ -37,6 +39,15 @@ const authenticate = asyncHandler(async (req, res, next) => {
   });
 
   if (!user) throw new AppError('User account not found', 401);
+  if (typeof decoded.tv === 'number' && decoded.tv !== user.tokenVersion) {
+    throw new AppError('Your session has expired due to an account update. Please sign in again.', 401);
+  }
+  if (user.accountStatus === 'PENDING') {
+    throw new AppError('Your account is pending Super Admin approval.', 403);
+  }
+  if (user.accountStatus === 'REJECTED') {
+    throw new AppError('Your registration was rejected. Contact your administrator.', 403);
+  }
   if (user.accountStatus === 'INACTIVE') {
     throw new AppError('Account is deactivated', 403);
   }
@@ -45,6 +56,9 @@ const authenticate = asyncHandler(async (req, res, next) => {
   }
   if (user.accountStatus === 'INVITED') {
     throw new AppError('Please accept your invitation and set your password first.', 403);
+  }
+  if (!user.role) {
+    throw new AppError('No role assigned to this account yet. Contact Super Admin.', 403);
   }
 
   req.user = user;

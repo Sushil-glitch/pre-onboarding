@@ -6,9 +6,12 @@ import { Layout } from './components/Layout';
 import { Loader } from './components/Loader';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { RegisterPage } from './pages/RegisterPage';
+import { PendingApprovalPage } from './pages/PendingApprovalPage';
 import { UnauthorizedPage } from './pages/UnauthorizedPage';
 
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const UserManagementPage = lazy(() => import('./pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage })));
 const EmployeesPage = lazy(() => import('./pages/EmployeesPage').then((m) => ({ default: m.EmployeesPage })));
 const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage').then((m) => ({ default: m.DepartmentsPage })));
 const ModulesPage = lazy(() => import('./pages/ModulesPage').then((m) => ({ default: m.ModulesPage })));
@@ -79,9 +82,11 @@ export default function App() {
         <BrowserRouter>
           <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader label="Loading page..." /></div>}>
             <Routes>
-            {/* Public Homepage & Login */}
+            {/* Public Homepage, Login & Registration */}
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/pending-approval" element={<PendingApprovalPage />} />
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
             {/* Authenticated Role-Based Workspace */}
@@ -98,6 +103,14 @@ export default function App() {
                 element={
                   <ProtectedRoute roles={['SUPER_ADMIN']}>
                     <DashboardPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/super-admin/users"
+                element={
+                  <ProtectedRoute roles={['SUPER_ADMIN']}>
+                    <UserManagementPage />
                   </ProtectedRoute>
                 }
               />

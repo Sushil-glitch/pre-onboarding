@@ -46,8 +46,15 @@ export function LoginPage() {
     setSubmitting(true);
     try {
       const authenticatedUser = await login(email, password);
-      navigate(getDashboardPath(authenticatedUser), { replace: true });
+      navigate(authenticatedUser.dashboardPath || getDashboardPath(authenticatedUser), { replace: true });
     } catch (err) {
+      if (err.code === 'ACCOUNT_PENDING' || err.code === 'ACCOUNT_REJECTED') {
+        navigate('/pending-approval', {
+          replace: true,
+          state: { statusInfo: err.statusInfo || { email, accountStatus: err.code === 'ACCOUNT_PENDING' ? 'PENDING' : 'REJECTED', rejectionReason: err.message } },
+        });
+        return;
+      }
       setError(err.message || 'Invalid credentials');
     } finally {
       setSubmitting(false);
@@ -168,51 +175,17 @@ export function LoginPage() {
           </button>
         </form>
 
-        {import.meta.env.DEV && (
-          <div className="mt-5 pt-4 border-t border-slate-200 space-y-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 text-center">
-              Local Dev Quick Login (Stripped in Production)
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              {[
-                { label: 'Super Admin', email: 'superadmin.ae@gmail.com', pass: 'superadmin@123' },
-                { label: 'HR Manager', email: 'hr.ae@gmail.com', pass: 'hr@123' },
-                { label: 'Manager (Audit)', email: 'manager.ae@gmail.com', pass: 'manager@123' },
-                { label: 'Trainer (Callers)', email: 'trainer.sales.ae@gmail.com', pass: 'trainer@123' },
-                { label: 'Employee (Audit/DA)', email: 'employee.ae@gmail.com', pass: 'employee@123' },
-                { label: 'Employee (Tech)', email: 'employee.tech.ae@gmail.com', pass: 'employee@123' },
-                { label: 'Employee (BA)', email: 'employee.ba.ae@gmail.com', pass: 'employee@123' },
-                { label: 'Employee (DA/DAS)', email: 'employee.da.ae@gmail.com', pass: 'employee@123' },
-              ].map((acct) => (
-                <button
-                  key={acct.email}
-                  type="button"
-                  disabled={submitting}
-                  onClick={async () => {
-                    setEmail(acct.email);
-                    setPassword(acct.pass);
-                    setError('');
-                    setSubmitting(true);
-                    try {
-                      const loggedUser = await login(acct.email, acct.pass);
-                      navigate(getDashboardPath(loggedUser), { replace: true });
-                    } catch (err) {
-                      setError(err.message || 'Invalid credentials');
-                    } finally {
-                      setSubmitting(false);
-                    }
-                  }}
-                  className="px-2 py-1.5 text-[11px] font-medium text-slate-700 bg-slate-50 hover:bg-teal-50 hover:text-teal-800 border border-slate-200 hover:border-teal-300 rounded transition-colors disabled:opacity-50"
-                >
-                  {acct.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <div className="mt-5 pt-4 border-t border-slate-200 flex items-center justify-between text-xs">
+          <Link to="/pending-approval" className="text-slate-600 hover:text-slate-900">
+            Check approval status
+          </Link>
+          <Link to="/register" className="font-medium text-teal-700 hover:text-teal-900">
+            Create an account
+          </Link>
+        </div>
 
-        <p className="mt-5 text-[11px] text-slate-500 text-center">
-          Accounts are provisioned by HR or Super Admin. Contact support if you need access.
+        <p className="mt-3 text-[11px] text-slate-500 text-center">
+          New registrations require Super Admin approval before dashboard access is granted.
         </p>
       </motion.div>
 
