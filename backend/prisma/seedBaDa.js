@@ -149,39 +149,7 @@ async function seedBaDaData({ creatorId = null, resetPasswords = false } = {}) {
     });
   }
 
-  // 5. Demo Test Accounts for BA and DA
-  const pwHash = await bcrypt.hash('employee@123', 10);
-  await prisma.user.upsert({
-    where: { email: 'employee.ba.ae@gmail.com' },
-    update: resetPasswords ? { passwordHash: pwHash, accountStatus: 'ACTIVE', role: 'TRAINEE', departmentId: baDept.id } : {},
-    create: {
-      employeeCode: 'AE-007',
-      fullName: 'AE Business Analyst',
-      email: 'employee.ba.ae@gmail.com',
-      passwordHash: pwHash,
-      role: 'TRAINEE',
-      accountStatus: 'ACTIVE',
-      departmentId: baDept.id,
-      onboardingStatus: 'NOT_STARTED',
-    },
-  });
-
-  await prisma.user.upsert({
-    where: { email: 'employee.da.ae@gmail.com' },
-    update: resetPasswords ? { passwordHash: pwHash, accountStatus: 'ACTIVE', role: 'TRAINEE', departmentId: daDept.id } : {},
-    create: {
-      employeeCode: 'AE-008',
-      fullName: 'AE Data Analyst',
-      email: 'employee.da.ae@gmail.com',
-      passwordHash: pwHash,
-      role: 'TRAINEE',
-      accountStatus: 'ACTIVE',
-      departmentId: daDept.id,
-      onboardingStatus: 'NOT_STARTED',
-    },
-  });
-
-  console.log(`Seeded BA & DA portals: ${baModules.length} BA modules, ${daModules.length} DA modules, ${DA_DATASETS.length} messy sandbox datasets, and BA/DA demo accounts.`);
+  console.log(`Seeded BA & DA portals: ${baModules.length} BA modules, ${daModules.length} DA modules, ${DA_DATASETS.length} messy sandbox datasets (no demo user accounts created).`);
 }
 
 if (require.main === module) {

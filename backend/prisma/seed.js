@@ -42,112 +42,39 @@ async function seedCore({ resetPasswords = false } = {}) {
     },
   });
 
-  // 3. Core Role Accounts
-  const superAdminHash = await bcrypt.hash('superadmin@123', 10);
-  const superAdmin = await prisma.user.upsert({
-    where: { email: 'superadmin.ae@gmail.com' },
-    update: resetPasswords ? { passwordHash: superAdminHash, accountStatus: 'ACTIVE', role: 'SUPER_ADMIN' } : {},
-    create: {
-      employeeCode: 'AE-001',
-      fullName: 'AE Super Admin',
-      email: 'superadmin.ae@gmail.com',
-      passwordHash: superAdminHash,
-      role: 'SUPER_ADMIN',
-      accountStatus: 'ACTIVE',
-      onboardingStatus: 'ONBOARDING_APPROVED',
-    },
-  });
+  // 3. Super Admin Account (all other users register dynamically via /register and are approved by Super Admin)
+  const adminEmail = (process.env.SUPER_ADMIN_EMAIL || 'superadmin.ae@gmail.com').trim().toLowerCase();
+  const existingAdmin = await prisma.user.findUnique({ where: { email: adminEmail } });
+  let superAdmin = existingAdmin;
 
-  const managerHash = await bcrypt.hash('manager@123', 10);
-  const aeManager = await prisma.user.upsert({
-    where: { email: 'manager.ae@gmail.com' },
-    update: resetPasswords ? { passwordHash: managerHash, accountStatus: 'ACTIVE', role: 'TRAINER_MANAGER' } : {},
-    create: {
-      employeeCode: 'AE-002',
-      fullName: 'AE Manager',
-      email: 'manager.ae@gmail.com',
-      passwordHash: managerHash,
-      role: 'TRAINER_MANAGER',
-      accountStatus: 'ACTIVE',
-      departmentId: callAuditDept.id,
-      onboardingStatus: 'ONBOARDING_APPROVED',
-    },
-  });
-
-  const employeeHash = await bcrypt.hash('employee@123', 10);
-  await prisma.user.upsert({
-    where: { email: 'employee.ae@gmail.com' },
-    update: resetPasswords ? { passwordHash: employeeHash, accountStatus: 'ACTIVE', role: 'TRAINEE' } : {},
-    create: {
-      employeeCode: 'AE-003',
-      fullName: 'AE Employee',
-      email: 'employee.ae@gmail.com',
-      passwordHash: employeeHash,
-      role: 'TRAINEE',
-      accountStatus: 'ACTIVE',
-      departmentId: callAuditDept.id,
-      trainerId: aeManager.id,
-      onboardingStatus: 'NOT_STARTED',
-    },
-  });
-
-  const hrHash = await bcrypt.hash('hr@123', 10);
-  await prisma.user.upsert({
-    where: { email: 'hr.ae@gmail.com' },
-    update: resetPasswords ? { passwordHash: hrHash, accountStatus: 'ACTIVE', role: 'HR' } : {},
-    create: {
-      employeeCode: 'AE-004',
-      fullName: 'AE HR Manager',
-      email: 'hr.ae@gmail.com',
-      passwordHash: hrHash,
-      role: 'HR',
-      accountStatus: 'ACTIVE',
-      onboardingStatus: 'ONBOARDING_APPROVED',
-    },
-  });
-
-  const salesTrainerHash = await bcrypt.hash('trainer@123', 10);
-  await prisma.user.upsert({
-    where: { email: 'trainer.sales.ae@gmail.com' },
-    update: resetPasswords ? { passwordHash: salesTrainerHash, accountStatus: 'ACTIVE', role: 'TRAINER_MANAGER' } : {},
-    create: {
-      employeeCode: 'AE-005',
-      fullName: 'SalesPoint Trainer',
-      email: 'trainer.sales.ae@gmail.com',
-      passwordHash: salesTrainerHash,
-      role: 'TRAINER_MANAGER',
-      accountStatus: 'ACTIVE',
-      departmentId: salesPointDept.id,
-      onboardingStatus: 'ONBOARDING_APPROVED',
-    },
-  });
-
-  await seedTechnologyData({ creatorId: superAdmin.id });
-
-  const techDept = await prisma.department.findUnique({ where: { code: 'TECHNOLOGY' } });
-  if (techDept) {
-    const techEmployeeHash = await bcrypt.hash('employee@123', 10);
-    await prisma.user.upsert({
-      where: { email: 'employee.tech.ae@gmail.com' },
-      update: resetPasswords ? { passwordHash: techEmployeeHash, accountStatus: 'ACTIVE', role: 'TRAINEE', departmentId: techDept.id } : {},
-      create: {
-        employeeCode: 'AE-006',
-        fullName: 'AE Tech Employee',
-        email: 'employee.tech.ae@gmail.com',
-        passwordHash: techEmployeeHash,
-        role: 'TRAINEE',
+  if (!superAdmin) {
+    const initialPassword = process.env.SUPER_ADMIN_PASSWORD || 'superadmin@123';
+    const superAdminHash = await bcrypt.hash(initialPassword, 12);
+    superAdmin = await prisma.user.create({
+      data: {
+        employeeCode: 'AE-001',
+        fullName: process.env.SUPER_ADMIN_NAME || 'AE Super Admin',
+        email: adminEmail,
+        passwordHash: superAdminHash,
+        role: 'SUPER_ADMIN',
         accountStatus: 'ACTIVE',
-        departmentId: techDept.id,
-        specialization: 'FULL_STACK_DEVELOPER',
-        onboardingStatus: 'NOT_STARTED',
+        emailVerified: true,
+        onboardingStatus: 'ONBOARDING_APPROVED',
       },
+    });
+  } else if (resetPasswords && process.env.SUPER_ADMIN_PASSWORD) {
+    const superAdminHash = await bcrypt.hash(process.env.SUPER_ADMIN_PASSWORD, 12);
+    superAdmin = await prisma.user.update({
+      where: { id: superAdmin.id },
+      data: { passwordHash: superAdminHash, accountStatus: 'ACTIVE', role: 'SUPER_ADMIN', emailVerified: true },
     });
   }
 
+  await seedTechnologyData({ creatorId: superAdmin.id });
   await seedDepartmentModules({ creatorId: superAdmin.id });
   await seedBaDaData({ creatorId: superAdmin.id, resetPasswords });
   await seedPitchData({ creatorId: superAdmin.id });
-  console.log('Clean seed completed.');
+  console.log('Clean seed completed (departments, modules, datasets, and Super Admin preserved; no dummy role accounts created).');
 }
 
 if (require.main === module) {

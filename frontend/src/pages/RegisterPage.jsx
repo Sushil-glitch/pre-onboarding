@@ -130,7 +130,7 @@ export function RegisterPage() {
                 required
                 value={form.email}
                 onChange={handleChange}
-                placeholder="name@company.com"
+                placeholder="name.ae@gmail.com"
                 className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500"
               />
             </div>
