@@ -99,18 +99,18 @@ export function PendingApprovalPage() {
                   ? 'Registration Rejected'
                   : status === 'SUSPENDED'
                   ? 'Account Suspended'
-                  : 'Pending Super Admin Approval'}
+                  : 'Admin Approval Pending'}
               </span>
             </div>
 
             <p className="text-xs leading-relaxed">
               {justRegistered && status === 'PENDING'
-                ? `Thank you, ${statusInfo.fullName}. Your registration has been submitted and is waiting for Super Admin review.`
+                ? `Thank you, ${statusInfo.fullName}. Your registration is complete — Admin Approval Pending. This status will remain until the Super Admin approves your account and assigns your role & department.`
                 : status === 'ACTIVE'
                 ? `Your account is active as ${statusInfo.role}${statusInfo.department ? ` (${statusInfo.department.name})` : ''}. You may now sign in.`
                 : status === 'REJECTED'
                 ? statusInfo.rejectionReason || 'Your registration was not approved. Please contact HR or your administrator.'
-                : `Hello ${statusInfo.fullName}. Your account is currently ${status}. Access to dashboards is disabled until a Super Admin approves and assigns your role & department.`}
+                : `Hello ${statusInfo.fullName}. Admin Approval Pending — access to dashboards remains locked until a Super Admin approves and assigns your role & department.`}
             </p>
 
             <div className="pt-2 border-t border-current/15 text-[11px] space-y-1 opacity-90">

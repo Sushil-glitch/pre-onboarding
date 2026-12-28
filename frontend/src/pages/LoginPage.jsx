@@ -13,6 +13,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [pendingStatus, setPendingStatus] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -43,15 +44,22 @@ export function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setPendingStatus(null);
     setSubmitting(true);
     try {
       const authenticatedUser = await login(email, password);
       navigate(authenticatedUser.dashboardPath || getDashboardPath(authenticatedUser), { replace: true });
     } catch (err) {
-      if (err.code === 'ACCOUNT_PENDING' || err.code === 'ACCOUNT_REJECTED') {
+      if (err.code === 'ACCOUNT_PENDING') {
+        setPendingStatus(
+          err.statusInfo || { email, accountStatus: 'PENDING' }
+        );
+        return;
+      }
+      if (err.code === 'ACCOUNT_REJECTED') {
         navigate('/pending-approval', {
           replace: true,
-          state: { statusInfo: err.statusInfo || { email, accountStatus: err.code === 'ACCOUNT_PENDING' ? 'PENDING' : 'REJECTED', rejectionReason: err.message } },
+          state: { statusInfo: err.statusInfo || { email, accountStatus: 'REJECTED', rejectionReason: err.message } },
         });
         return;
       }
@@ -84,6 +92,25 @@ export function LoginPage() {
             Home
           </Link>
         </div>
+
+        {pendingStatus && (
+          <div className="mb-4 p-3.5 rounded-md bg-amber-50 border border-amber-300 space-y-1.5 text-xs text-amber-900">
+            <div className="font-semibold flex items-center gap-1.5">
+              <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>Admin Approval Pending</span>
+            </div>
+            <p className="leading-relaxed">
+              Your account (<strong>{pendingStatus.email || email}</strong>) is awaiting Super Admin approval. You will stay on this status until an admin approves your account and assigns your role &amp; department.
+            </p>
+            <Link
+              to="/pending-approval"
+              state={{ statusInfo: pendingStatus }}
+              className="inline-block font-medium text-amber-800 underline hover:text-amber-950"
+            >
+              View full approval status
+            </Link>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 p-3 rounded-md bg-rose-50 border border-rose-200 flex items-center gap-2 text-xs text-rose-700">
