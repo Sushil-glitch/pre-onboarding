@@ -33,8 +33,13 @@ http.interceptors.response.use(
     const original = error.config;
     const status = error.response?.status;
 
-    // Auto-retry once on cold-start network/timeout error for login
-    if (!status && original && !original._networkRetry && original.url?.includes('/auth/login')) {
+    // Auto-retry once on cold-start network/502 error for login or session restore (/auth/me)
+    if (
+      (!status || status === 502 || status === 503) &&
+      original &&
+      !original._networkRetry &&
+      (original.url?.includes('/auth/login') || original.url?.includes('/auth/me'))
+    ) {
       original._networkRetry = true;
       await new Promise((r) => setTimeout(r, 2000));
       return http(original);
@@ -44,9 +49,20 @@ http.interceptors.response.use(
       original._retry = true;
       try {
         if (!refreshingPromise) {
+          const storedRefresh = localStorage.getItem('refresh_token');
           refreshingPromise = axios
-            .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true, timeout: 20000 })
-            .then((res) => res.data?.data?.token)
+            .post(
+              `${API_URL}/auth/refresh`,
+              storedRefresh ? { refreshToken: storedRefresh } : {},
+              { withCredentials: true, timeout: 25000 }
+            )
+            .then((res) => {
+              const data = res.data?.data;
+              if (data?.refreshToken) {
+                localStorage.setItem('refresh_token', data.refreshToken);
+              }
+              return data?.token;
+            })
             .finally(() => {
               refreshingPromise = null;
             });
@@ -59,6 +75,7 @@ http.interceptors.response.use(
         }
       } catch {
         localStorage.removeItem('auth_token');
+        localStorage.removeItem('refresh_token');
         window.dispatchEvent(new Event('auth:unauthorized'));
       }
     }

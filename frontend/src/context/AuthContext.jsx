@@ -37,9 +37,12 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.get('/auth/me');
       setUser(res.data);
-    } catch {
-      localStorage.removeItem('auth_token');
-      setUser(null);
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('refresh_token');
+        setUser(null);
+      }
     } finally {
       setLoading(false);
     }
@@ -55,17 +58,22 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
     localStorage.setItem('auth_token', res.data.token);
+    if (res.data.refreshToken) {
+      localStorage.setItem('refresh_token', res.data.refreshToken);
+    }
     setUser(res.data.user);
     return res.data.user;
   };
 
   const logout = async () => {
     try {
-      await api.post('/auth/logout', {});
+      const refreshToken = localStorage.getItem('refresh_token');
+      await api.post('/auth/logout', refreshToken ? { refreshToken } : {});
     } catch {
       // ignore
     }
     localStorage.removeItem('auth_token');
+    localStorage.removeItem('refresh_token');
     setUser(null);
   };
 

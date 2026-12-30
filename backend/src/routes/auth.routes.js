@@ -306,7 +306,7 @@ router.post(
 
     await prisma.user.update({ where: { id: user.id }, data: { lastActivityAt: new Date() } }).catch(() => {});
     const token = signAccessToken(user);
-    await issueRefreshToken(user.id, res);
+    const refreshToken = await issueRefreshToken(user.id, res);
     await logActivity({ userId: user.id, action: 'USER_LOGIN', ipAddress: req.ip });
 
     const { passwordHash, resetToken, resetTokenExpiresAt, emailVerificationToken, emailVerificationExpiresAt, inviteToken, inviteTokenExpiresAt, ...safeUser } = user;
@@ -314,6 +314,7 @@ router.post(
       success: true,
       data: {
         token,
+        refreshToken,
         user: { ...safeUser, dashboardPath: getDashboardPathForUser(safeUser) },
       },
     });
@@ -340,17 +341,17 @@ router.post(
 
     // Rotate refresh token
     await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
-    await issueRefreshToken(stored.userId, res);
+    const newRefreshToken = await issueRefreshToken(stored.userId, res);
     const token = signAccessToken(stored.user);
 
-    res.json({ success: true, data: { token } });
+    res.json({ success: true, data: { token, refreshToken: newRefreshToken } });
   })
 );
 
 router.post(
   '/logout',
   asyncHandler(async (req, res) => {
-    const rawToken = req.cookies?.refreshToken;
+    const rawToken = req.cookies?.refreshToken || req.body?.refreshToken;
     if (rawToken) {
       await prisma.refreshToken.updateMany({
         where: { tokenHash: hashToken(rawToken), revokedAt: null },
