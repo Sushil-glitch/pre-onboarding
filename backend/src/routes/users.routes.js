@@ -135,6 +135,14 @@ router.get(
   })
 );
 
+function getTrainerManagerScope(user) {
+  const orConditions = [{ trainerId: user.id }];
+  if (user.departmentId) {
+    orConditions.push({ departmentId: user.departmentId });
+  }
+  return { OR: orConditions };
+}
+
 // List employees with pagination, search, and filters
 router.get(
   '/',
@@ -144,7 +152,7 @@ router.get(
     const where = {};
 
     if (req.user.role === 'TRAINER_MANAGER') {
-      where.OR = [{ trainerId: req.user.id }, { departmentId: req.user.departmentId || undefined }];
+      Object.assign(where, getTrainerManagerScope(req.user));
     }
     if (role) where.role = role;
     if (departmentId) where.departmentId = departmentId;
@@ -184,7 +192,8 @@ router.get(
   '/export/csv',
   authorize('SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'),
   asyncHandler(async (req, res) => {
-    const users = await prisma.user.findMany({ select: safeUserSelect, orderBy: { employeeCode: 'asc' } });
+    const where = req.user.role === 'TRAINER_MANAGER' ? getTrainerManagerScope(req.user) : {};
+    const users = await prisma.user.findMany({ where, select: safeUserSelect, orderBy: { employeeCode: 'asc' } });
     const safeCsv = (v) => {
       const s = String(v ?? '').replace(/"/g, '""');
       const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
