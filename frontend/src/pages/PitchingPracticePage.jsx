@@ -40,6 +40,7 @@ const BRANDS = [
   { key: 'TALENTY', label: 'Talenty', tag: 'Recruitment Consultancy' },
   { key: 'DIGITAL_FOOTPRINT', label: 'Digital Footprint', tag: 'Websites, SEO & Social' },
   { key: 'RENOVATE_AI', label: 'Renovate AI', tag: '3D Models & Interactive Web' },
+  { key: 'SCALEWISE_PRO', label: 'ScaleWise Pro', tag: 'Commission-Based B2B Sales' },
 ];
 
 const OUTCOME_LABELS = {

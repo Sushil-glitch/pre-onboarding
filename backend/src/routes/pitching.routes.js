@@ -98,7 +98,7 @@ router.get(
   authenticate,
   asyncHandler(async (req, res) => {
     const where = { isActive: true, isPractice: true };
-    if (req.query.brand && ['TALENTY', 'DIGITAL_FOOTPRINT', 'RENOVATE_AI'].includes(req.query.brand)) {
+    if (req.query.brand && ['TALENTY', 'DIGITAL_FOOTPRINT', 'RENOVATE_AI', 'SCALEWISE_PRO'].includes(req.query.brand)) {
       where.brand = req.query.brand;
     }
     const scenarios = await prisma.pitchScenario.findMany({

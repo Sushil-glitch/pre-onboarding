@@ -30,6 +30,15 @@ const BRAND_META = {
     idealOpening:
       'Hi! Reaching out from Renovate AI, the advanced 3D & AI wing of Akshara Enterprises. We build interactive 3D project walkthroughs and modern websites that help real estate and construction brands close buyers faster. Are you launching any projects soon?',
   },
+  SCALEWISE_PRO: {
+    name: 'ScaleWise Pro',
+    subtitle: 'Commission-Based B2B Sales Network',
+    sopReference:
+      'ScaleWise Pro partners with manufacturers, wholesalers, and small and medium-sized businesses to increase product sales and reach more customers. Key pitch points: (1) many businesses have good products but lack the sales network/customer reach for larger markets, (2) they focus on making and supplying products while we focus on finding buyers and generating sales, (3) commission-based model — we earn a commission only on sales we generate, (4) ask what products they offer to explore sales growth, and (5) offer to visit their office or manufacturing unit, invite them to our office, or arrange an online meeting this week.',
+    requirementPrompt: 'We manufacture good products, but our sales reach is limited to nearby areas. How does your commission-based model work?',
+    idealOpening:
+      'Hello, am I speaking with the manager? Hi, I am calling from ScaleWise Pro. Do you have 2 minutes? We work with manufacturers, wholesalers, and SMBs to increase product sales through our sales network on a commission-based model — you focus on making and supplying while we focus on finding buyers. Would you be available for an office visit, manufacturing unit visit, or online meeting this week?',
+  },
 };
 
 const PERSONAS = [

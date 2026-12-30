@@ -920,6 +920,7 @@ enum PitchBrand {
   TALENTY
   DIGITAL_FOOTPRINT
   RENOVATE_AI
+  SCALEWISE_PRO
 }
 
 enum PitchPersonaState {

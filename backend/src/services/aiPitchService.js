@@ -9,6 +9,7 @@ const BRAND_KEYWORDS = {
   TALENTY: ['talenty', 'hire', 'hiring', 'candidate', 'recruit', 'staff', 'telecaller', 'accounts', 'sales', 'sla', 'replacement', 'salary', 'percentage', 'placement'],
   DIGITAL_FOOTPRINT: ['digital footprint', 'website', 'seo', 'google', 'instagram', 'facebook', 'social media', 'leads', 'online', 'marketing', 'package', 'audit'],
   RENOVATE_AI: ['renovate', '3d', 'walkthrough', 'portfolio', 'interactive', 'model', 'floor plan', 'cad', 'real estate', 'construction', 'demo', 'project'],
+  SCALEWISE_PRO: ['scalewise', 'manufacturer', 'manufacturers', 'wholesaler', 'wholesalers', 'smb', 'commission', 'buyers', 'sales network', 'customer reach', 'supplying', 'manufacturing unit', 'online meeting', 'meeting', 'partner', 'products'],
 };
 
 const DISCOVERY_WORDS = ['?', 'how', 'what', 'when', 'which', 'currently', 'budget', 'timeline', 'location', 'headcount', 'requirement', 'looking for', 'plan', 'team', 'goal'];
@@ -33,7 +34,7 @@ function computeVerbatimPenalty(transcriptText, hiddenIdealPitch) {
 
 function ruleBasedReply({ scenario, traineeMessage, turnNumber }) {
   const msg = normalize(traineeMessage);
-  const hasBrand = BRAND_KEYWORDS[scenario.brand].some((k) => msg.includes(k));
+  const hasBrand = (BRAND_KEYWORDS[scenario.brand] || []).some((k) => msg.includes(k));
   const hasDiscovery = DISCOVERY_WORDS.some((k) => msg.includes(k));
   const hasPolite = POLITE_WORDS.some((k) => msg.includes(k));
   const hasNextStep = NEXT_STEP_WORDS.some((k) => msg.includes(k));
@@ -212,7 +213,7 @@ function ruleBasedScore({ scenario, transcript, traineeSkillLevel = 'fresher_bde
   const msg = normalize(fullText);
   const wordCount = msg.split(/\s+/).filter(Boolean).length;
 
-  const brandHits = BRAND_KEYWORDS[scenario.brand].filter((k) => msg.includes(k)).length;
+  const brandHits = (BRAND_KEYWORDS[scenario.brand] || []).filter((k) => msg.includes(k)).length;
   const discoveryHits = DISCOVERY_WORDS.filter((k) => msg.includes(k)).length;
   const politeHits = POLITE_WORDS.filter((k) => msg.includes(k)).length;
   const nextStepHits = NEXT_STEP_WORDS.filter((k) => msg.includes(k)).length;
