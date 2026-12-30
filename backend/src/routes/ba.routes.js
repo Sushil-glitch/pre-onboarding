@@ -13,10 +13,10 @@ const STAFF_ROLES = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'];
 const BA_JOURNEY_PLAN = [
   { day: 1, phase: 'Business Model & Funnel Immersion', moduleKey: 'brand_immersion', task: 'Study Talenty offerings, placement SLA, and target sectors.' },
   { day: 2, phase: 'Business Model & Funnel Immersion', moduleKey: 'brand_immersion', task: 'Study Digital Footprint packages (websites, SEO, social media).' },
-  { day: 3, phase: 'Business Model & Funnel Immersion', moduleKey: 'brand_immersion', task: 'Study Renovate AI 3D offerings & internal handoff workflows.' },
+  { day: 3, phase: 'Business Model & Funnel Immersion', moduleKey: 'brand_immersion', task: 'Study Renewvate AI 3D offerings & internal handoff workflows.' },
   { day: 4, phase: 'Competitive Analysis Lab', moduleKey: 'competitor_lab', task: 'Benchmark 3 competitors for Digital Footprint pricing & positioning.' },
   { day: 5, phase: 'Competitive Analysis Lab', moduleKey: 'competitor_lab', task: 'Benchmark 3 competitors for Talenty placement fee & SLA.' },
-  { day: 6, phase: 'Competitive Analysis Lab', moduleKey: 'competitor_lab', task: 'Benchmark 3 competitors for Renovate AI 3D web offerings.' },
+  { day: 6, phase: 'Competitive Analysis Lab', moduleKey: 'competitor_lab', task: 'Benchmark 3 competitors for Renewvate AI 3D web offerings.' },
   { day: 7, phase: 'Sector Reach & Diagnostics', moduleKey: 'sector_lab', task: 'Review dummy sector reach, POS, and COS conversion charts.' },
   { day: 8, phase: 'Sector Reach & Diagnostics', moduleKey: 'sector_lab', task: 'Diagnose weak sectors and suspected causes (script, price, lead quality).' },
   { day: 9, phase: 'Sector Reach & Diagnostics', moduleKey: 'sector_lab', task: 'Submit Sector Strategy Brief proposing 3 new Bengaluru sectors.' },

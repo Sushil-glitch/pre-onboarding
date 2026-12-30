@@ -35,7 +35,7 @@ const DA_DATASETS = [
       '2026-12-21,BET-101,Rohan Kulkarni,Talenty,42,8,2,8.0,YES,Good conversion',
       '2026-12-21,BET-102,Priya Nair,Digital Footprint,35,6,1,7.5,YES,WhatsApp decks sent',
       '2026-12-21,BET-102,Priya Nair,Digital Footprint,35,6,1,7.5,YES,Duplicate log planted',
-      '2026-12-22,BET-103,Arjun Rao,Renovate AI,28,3,0,8.2,NO,Missing EOD report',
+      '2026-12-22,BET-103,Arjun Rao,Renewvate AI,28,3,0,8.2,NO,Missing EOD report',
       '2026-12-22,BET-104,Sneha Menon,Talenty,50,11,4,8.0,YES,',
       '2026-12-23,BET-101,Rohan Kulkarni,Talenty,46,9,3,8.5,YES,Strong follow-up day',
       '2026-12-23,BET-105,Karthik S,Digital Footprint,19,2,0,4.0,NO,Half day unapproved flag',
@@ -47,16 +47,16 @@ const DA_DATASETS = [
     difficultyLevel: 'intermediate',
     plantedErrorsCount: 3,
     description:
-      'Pipeline snapshot across Talenty, Digital Footprint, and Renovate AI showing qualified requirements, proposals sent, and closures.',
+      'Pipeline snapshot across Talenty, Digital Footprint, and Renewvate AI showing qualified requirements, proposals sent, and closures.',
     csvContent: [
       'month,brand,sector,leads_assigned,connected,pos,cos,proposals_sent,closed_won,avg_ticket_inr',
       '2026-12,Talenty,IT Companies,120,74,22,9,7,3,45000',
       '2026-12,Talenty,CA Firms,80,55,18,8,6,2,32000',
       '2026-12,Digital Footprint,Cafes,95,48,14,4,4,1,18000',
       '2026-12,Digital Footprint,Hotels,70,40,12,5,3,1,28000',
-      '2026-12,Renovate AI,Real Estate,60,31,10,6,5,2,95000',
-      '2026-12,Renovate AI,Construction,50,24,7,3,2,0,85000',
-      '2026-12,Renovate AI,Construction,50,24,7,3,2,0,85000',
+      '2026-12,Renewvate AI,Real Estate,60,31,10,6,5,2,95000',
+      '2026-12,Renewvate AI,Construction,50,24,7,3,2,0,85000',
+      '2026-12,Renewvate AI,Construction,50,24,7,3,2,0,85000',
     ].join('\n'),
   },
   {
@@ -70,7 +70,7 @@ const DA_DATASETS = [
       'call_id,rep_name,brand,sector,outcome,duration_sec,remark_present,rep_notes',
       'CALL-01,Rohan Kulkarni,Talenty,IT Companies,COS,245,YES,Needs 2 QA engineers within 15 days',
       'CALL-02,Priya Nair,Digital Footprint,Cafes,POS,130,NO,Planted error: POS with zero remarks',
-      'CALL-03,Arjun Rao,Renovate AI,Real Estate,Negative,60,YES,Not interested right now',
+      'CALL-03,Arjun Rao,Renewvate AI,Real Estate,Negative,60,YES,Not interested right now',
       'CALL-04,Sneha Menon,Talenty,CA Firms,Follow-Up,110,YES,Callback scheduled Friday 11 AM',
       'CALL-05,Rohan Kulkarni,Talenty,IT Companies,POS,95,YES,Client said do not call again (MISMATCH)',
       'CALL-06,Karthik S,Digital Footprint,Hotels,COS,310,YES,Wants website + local SEO quotation',
@@ -105,7 +105,7 @@ async function seedBaDaData({ creatorId = null, resetPasswords = false } = {}) {
     (await prisma.trainingModule.findMany({ where: { departmentId: baDept.id }, select: { title: true } })).map((m) => m.title)
   );
   const baModules = [
-    { orderIndex: 1, title: 'BA 01 - Business Model & 3-Brand Immersion', durationMinutes: 30, description: 'Master Talenty, Digital Footprint, and Renovate AI offerings, SLAs, and margins.', content: 'Study each brand\'s target sector, pricing model, delivery SLA, and common client objections before drafting competitive or growth recommendations.' },
+    { orderIndex: 1, title: 'BA 01 - Business Model & 3-Brand Immersion', durationMinutes: 30, description: 'Master Talenty, Digital Footprint, and Renewvate AI offerings, SLAs, and margins.', content: 'Study each brand\'s target sector, pricing model, delivery SLA, and common client objections before drafting competitive or growth recommendations.' },
     { orderIndex: 2, title: 'BA 02 - Competitive Analysis & Margin Benchmarking', durationMinutes: 35, description: 'Benchmark 3–5 local competitors across pricing, positioning, and differentiation gaps.', content: 'Use the BA Practice Portal → Competitor Analysis Lab to map service rows, pricing notes, estimated margins, and clear "Where Akshara Can Win" takeaways.' },
     { orderIndex: 3, title: 'BA 03 - Funnel & Sector Reach Diagnostics', durationMinutes: 35, description: 'Trace Lead → Connected → POS → COS → Proposal → Closed drop-offs by sector.', content: 'Compare high-converting vs. underperforming sectors in the Sector Reach Analytics Lab and propose 3 new high-potential sectors for DA scraping.' },
     { orderIndex: 4, title: 'BA 04 - End-to-End Business Audit & Loophole Logs', durationMinutes: 30, description: 'Spot handoff gaps, pricing confusion, and missed follow-ups across DA, BET, and Ops.', content: 'Log concrete loopholes with area, observed gap, revenue/reach impact level, root cause, proposed fix, and owner team.' },

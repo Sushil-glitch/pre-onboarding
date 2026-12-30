@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
@@ -133,8 +134,24 @@ export function DepartmentsPage() {
                 <td className="px-4 py-3 font-medium text-slate-900">{d.name}</td>
                 <td className="px-4 py-3 font-mono text-slate-600">{d.code}</td>
                 <td className="px-4 py-3">{d._count?.users ?? 0}</td>
-                <td className="px-4 py-3">{d._count?.trainingModules ?? 0}</td>
-                <td className="px-4 py-3">{d._count?.assessments ?? 0}</td>
+                <td className="px-4 py-3">
+                  <Link
+                    to={`/modules?department=${encodeURIComponent(d.code)}`}
+                    className="font-semibold text-indigo-600 hover:text-indigo-800 underline underline-offset-2"
+                    title={`View ${d.name} training modules`}
+                  >
+                    {d._count?.trainingModules ?? 0}
+                  </Link>
+                </td>
+                <td className="px-4 py-3">
+                  <Link
+                    to={`/assessments/practice?department=${encodeURIComponent(d.code)}`}
+                    className="font-semibold text-teal-700 hover:text-teal-900 underline underline-offset-2"
+                    title={`View ${d.name} assessments`}
+                  >
+                    {d._count?.assessments ?? 0}
+                  </Link>
+                </td>
                 <td className="px-4 py-3 text-slate-500">{d.description || '—'}</td>
                 <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
                   <button

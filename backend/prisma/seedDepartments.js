@@ -42,9 +42,9 @@ async function seedDepartmentModules({ creatorId = null } = {}) {
           orderIndex: 1,
           title: 'Caller 01 - Company Orientation & Akshara Brands',
           durationMinutes: 25,
-          description: 'Overview of Akshara Enterprises and our three core brands: Talenty, Digital Footprint, and Renovate AI.',
+          description: 'Overview of Akshara Enterprises and our three core brands: Talenty, Digital Footprint, and Renewvate AI.',
           content:
-            'Welcome to SalesPoint (Callers) at Akshara Enterprises.\n\nBefore dialing any lead, you must understand our three brands clearly:\n1. Talenty (Recruitment Consultancy): Hiring, training, and deploying pre-screened IT, non-IT sales, telecalling, and accounts staff on a salary-percentage placement model.\n2. Digital Footprint (Digital Marketing): Websites, local SEO, Google Business visibility, and Instagram/Facebook growth for real estate, tours & travels, hotels, and cafes.\n3. Renovate AI (Advanced 3D & AI): Interactive 3D models, floor-plan walkthroughs, and 3D-effect websites for real estate and construction firms.\n\nYour 15-day probation focuses on SOP clarity, natural pitching (never script-reading), accurate Workbook logging, and consistent follow-ups.',
+            'Welcome to SalesPoint (Callers) at Akshara Enterprises.\n\nBefore dialing any lead, you must understand our three brands clearly:\n1. Talenty (Recruitment Consultancy): Hiring, training, and deploying pre-screened IT, non-IT sales, telecalling, and accounts staff on a salary-percentage placement model.\n2. Digital Footprint (Digital Marketing): Websites, local SEO, Google Business visibility, and Instagram/Facebook growth for real estate, tours & travels, hotels, and cafes.\n3. Renewvate AI (Advanced 3D & AI): Interactive 3D models, floor-plan walkthroughs, and 3D-effect websites for real estate and construction firms.\n\nYour 15-day probation focuses on SOP clarity, natural pitching (never script-reading), accurate Workbook logging, and consistent follow-ups.',
         },
         {
           orderIndex: 2,
@@ -72,11 +72,11 @@ async function seedDepartmentModules({ creatorId = null } = {}) {
         },
         {
           orderIndex: 5,
-          title: 'Caller 05 - Brand Pitching SOP: Renovate AI (3D & Interactive Web)',
+          title: 'Caller 05 - Brand Pitching SOP: Renewvate AI (3D & Interactive Web)',
           durationMinutes: 30,
           description: 'Positioning 3D project walkthroughs and interactive portfolios for builders & realtors.',
           content:
-            'Renovate AI is our extended tier for real estate and construction firms.\n\nDiscovery Checklist:\n1. Upcoming residential/commercial launch timeline.\n2. Availability of CAD drawings, floor plans, or site photos.\n3. Target buyer segment (budget/luxury/commercial).\n\nYour goal is to spark curiosity and book a 10-minute live 3D walkthrough demo link sent via WhatsApp.',
+            'Renewvate AI is our extended tier for real estate and construction firms.\n\nDiscovery Checklist:\n1. Upcoming residential/commercial launch timeline.\n2. Availability of CAD drawings, floor plans, or site photos.\n3. Target buyer segment (budget/luxury/commercial).\n\nYour goal is to spark curiosity and book a 10-minute live 3D walkthrough demo link sent via WhatsApp.',
         },
         {
           orderIndex: 6,
@@ -166,7 +166,7 @@ async function seedDepartmentModules({ creatorId = null } = {}) {
           durationMinutes: 30,
           description: 'Moving leads from initial inquiry to qualified opportunities using BANT / COS.',
           content:
-            'Sales Acquisitions focuses on converting qualified prospects into paying accounts across Talenty, Digital Footprint, and Renovate AI.\n\nQualification Framework:\n- Need / Requirement clarity\n- Budget comfort & commercial fit\n- Decision-maker authority\n- Implementation timeline\n\nKeep pipeline stages clean and accurate so leadership forecasts stay trustworthy.',
+            'Sales Acquisitions focuses on converting qualified prospects into paying accounts across Talenty, Digital Footprint, and Renewvate AI.\n\nQualification Framework:\n- Need / Requirement clarity\n- Budget comfort & commercial fit\n- Decision-maker authority\n- Implementation timeline\n\nKeep pipeline stages clean and accurate so leadership forecasts stay trustworthy.',
         },
         {
           orderIndex: 2,

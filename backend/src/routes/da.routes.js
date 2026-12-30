@@ -13,7 +13,7 @@ const STAFF_ROLES = ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'];
 
 const DA_JOURNEY_PLAN = [
   { day: 1, phase: 'Workflow & Brand Data Immersion', moduleKey: 'data_domains', task: 'Study Company, Employee & Client data schemas and Workbook rules.' },
-  { day: 2, phase: 'Workflow & Brand Data Immersion', moduleKey: 'data_domains', task: 'Review Talenty, Digital Footprint & Renovate AI KPI definitions.' },
+  { day: 2, phase: 'Workflow & Brand Data Immersion', moduleKey: 'data_domains', task: 'Review Talenty, Digital Footprint & Renewvate AI KPI definitions.' },
   { day: 3, phase: 'Workflow & Brand Data Immersion', moduleKey: 'data_domains', task: 'Verify sandbox vs. production data privacy boundaries.' },
   { day: 4, phase: 'Data Cleaning & Sandbox', moduleKey: 'sandbox_cleaning', task: 'Download messy Client & Lead CSV and identify duplicates.' },
   { day: 5, phase: 'Data Cleaning & Sandbox', moduleKey: 'sandbox_cleaning', task: 'Fix formatting & inconsistent sector labels while preserving blanks.' },
@@ -35,7 +35,7 @@ const GOLD_STANDARD_DA_REPORT = {
   keyFindings: [
     '6 duplicate phone records removed before BET dialer upload.',
     '2 POS calls had zero remarks — flagged for manager coaching.',
-    'Renovate AI Real Estate sector yielded the highest average ticket (₹95,000).',
+    'Renewvate AI Real Estate sector yielded the highest average ticket (₹95,000).',
   ],
   recommendations: [
     'Block CSV uploads missing company_name or valid 10-digit Indian phone numbers.',
@@ -186,6 +186,46 @@ router.get(
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
     res.send(ds.csvContent);
+  })
+);
+
+// 100-row synthetic POS/COS practice CSV (no answer key column included)
+router.get(
+  '/practice-csv/pos-cos',
+  asyncHandler(async (req, res) => {
+    const businesses = [
+      'Deccan Textiles', 'Skyline Softworks', 'GreenLeaf Foods', 'Apex Logistics', 'Crest Builders',
+      'Nova Pharma', 'Prime Interiors', 'Metro Motors', 'Sunbeam Solar', 'Kaveri Plastics',
+    ];
+    const callers = ['Caller-A', 'Caller-B', 'Caller-C', 'Caller-D', 'Caller-E'];
+    const remarks = [
+      'Send your brochure. We may need help next quarter.',
+      'We need three callers this month. Please send a quote by Friday.',
+      'Busy in a meeting right now, please call back tomorrow afternoon.',
+      'Not interested right now, already working with another vendor.',
+      'Interested in pricing details; reviewing budget next month.',
+      'Confirmed requirement for 2 accounts executives within 15 days.',
+      'Asked for company profile on WhatsApp before deciding.',
+      'Wants an online demo for 3D project walkthrough this week.',
+      'Number switched off, follow up next week.',
+      'Needs sales network support for wholesale distribution across Bengaluru.',
+    ];
+    const statuses = ['New', 'Contacted', 'Follow-up Pending', 'Reviewed', ''];
+    const header = 'Lead ID,Business,Caller,Call Date,Remark,Status';
+    const rows = [header];
+    for (let i = 1; i <= 100; i++) {
+      const leadId = `LD-${String(i).padStart(3, '0')}`;
+      const biz = `${businesses[(i - 1) % businesses.length]} Unit ${Math.ceil(i / 10)}`;
+      const caller = callers[(i - 1) % callers.length];
+      const day = String(((i - 1) % 28) + 1).padStart(2, '0');
+      const date = `2026-12-${day}`;
+      const remark = remarks[(i * 3 + 1) % remarks.length].replace(/"/g, '""');
+      const status = statuses[(i - 1) % statuses.length];
+      rows.push(`${leadId},"${biz}",${caller},${date},"${remark}",${status}`);
+    }
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="pos-cos-100-row-practice.csv"');
+    res.send(rows.join('\n'));
   })
 );
 

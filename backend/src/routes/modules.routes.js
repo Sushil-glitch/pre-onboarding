@@ -9,6 +9,7 @@ const { upload } = require('../middleware/upload');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { createNotification } = require('../utils/notifications');
 const { recordStatusChange } = require('../utils/audit');
+const { generateModulePdfBuffer } = require('../utils/modulePdf');
 
 function extractTextFromPdfBuffer(buffer) {
   const raw = buffer.toString('latin1');
@@ -157,6 +158,37 @@ router.get(
         progress: undefined,
       },
     });
+  })
+);
+
+// Downloadable offline PDF chapter for every training module (RBAC department-scoped)
+router.get(
+  '/:id/pdf',
+  asyncHandler(async (req, res) => {
+    const mod = await prisma.trainingModule.findUnique({
+      where: { id: req.params.id },
+      include: { department: { select: { id: true, name: true, code: true } } },
+    });
+    if (!mod) throw new AppError('Training module not found', 404);
+    if (
+      req.user.role === 'TRAINEE' &&
+      mod.departmentId &&
+      req.user.departmentId &&
+      mod.departmentId !== req.user.departmentId
+    ) {
+      throw new AppError('Access restricted to your assigned department modules', 403);
+    }
+
+    const pdfBuffer = generateModulePdfBuffer(mod);
+    const safeName = mod.title
+      .replace(/[^a-zA-Z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, 60) || 'module';
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.send(pdfBuffer);
   })
 );
 

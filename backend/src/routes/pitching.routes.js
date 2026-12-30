@@ -391,4 +391,88 @@ router.get(
   })
 );
 
+// AI-assisted report/note improver (preserves original notes, never invents facts/scores/dates)
+const improveNotesSchema = z.object({
+  notes: z.string().trim().min(5).max(5000),
+  mode: z.enum(['improve', 'draft_from_audit']).optional().default('improve'),
+});
+
+router.post(
+  '/improve-notes',
+  authenticate,
+  validate(improveNotesSchema),
+  asyncHandler(async (req, res) => {
+    const originalNotes = req.body.notes.trim();
+    const llm = getLlmConfig();
+    if (!llm) {
+      return res.json({
+        success: true,
+        data: {
+          mode: 'manual_fallback',
+          originalNotes,
+          improvedNotes: originalNotes,
+          warning: 'AI assistant unavailable — your original notes are preserved for manual submission.',
+        },
+      });
+    }
+
+    try {
+      const systemPrompt =
+        req.body.mode === 'draft_from_audit'
+          ? 'You are a corporate QA assistant. Convert the provided factual audit notes into a clear, concise summary. NEVER invent call details, names, scores, or dates. Flag any missing facts explicitly.'
+          : 'You are a corporate writing assistant. Rewrite the provided notes for clarity, grammar, and professionalism. Keep all scores, dates, and facts identical. NEVER invent new call details. Flag missing facts if unclear.';
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 12000);
+      const endpoint =
+        llm.provider === 'groq'
+          ? 'https://api.groq.com/openai/v1/chat/completions'
+          : 'https://api.openai.com/v1/chat/completions';
+
+      const resp = await fetch(endpoint, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${llm.apiKey}`,
+        },
+        body: JSON.stringify({
+          model: llm.model,
+          temperature: 0.2,
+          max_tokens: 600,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: originalNotes },
+          ],
+        }),
+      });
+      clearTimeout(timer);
+
+      if (!resp.ok) throw new Error(`LLM HTTP ${resp.status}`);
+      const json = await resp.json();
+      const improved = json.choices?.[0]?.message?.content?.trim();
+      if (!improved) throw new Error('Empty LLM response');
+
+      res.json({
+        success: true,
+        data: {
+          mode: llm.provider,
+          originalNotes,
+          improvedNotes: improved,
+        },
+      });
+    } catch {
+      res.json({
+        success: true,
+        data: {
+          mode: 'manual_fallback',
+          originalNotes,
+          improvedNotes: originalNotes,
+          warning: 'AI assistant temporarily unavailable — your original notes are preserved for manual submission.',
+        },
+      });
+    }
+  })
+);
+
 module.exports = router;

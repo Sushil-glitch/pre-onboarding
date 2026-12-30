@@ -8,7 +8,7 @@
 const BRAND_KEYWORDS = {
   TALENTY: ['talenty', 'hire', 'hiring', 'candidate', 'recruit', 'staff', 'telecaller', 'accounts', 'sales', 'sla', 'replacement', 'salary', 'percentage', 'placement'],
   DIGITAL_FOOTPRINT: ['digital footprint', 'website', 'seo', 'google', 'instagram', 'facebook', 'social media', 'leads', 'online', 'marketing', 'package', 'audit'],
-  RENOVATE_AI: ['renovate', '3d', 'walkthrough', 'portfolio', 'interactive', 'model', 'floor plan', 'cad', 'real estate', 'construction', 'demo', 'project'],
+  RENOVATE_AI: ['renewvate', 'renovate', '3d', 'walkthrough', 'portfolio', 'interactive', 'model', 'floor plan', 'cad', 'real estate', 'construction', 'demo', 'project'],
   SCALEWISE_PRO: ['scalewise', 'manufacturer', 'manufacturers', 'wholesaler', 'wholesalers', 'smb', 'commission', 'buyers', 'sales network', 'customer reach', 'supplying', 'manufacturing unit', 'online meeting', 'meeting', 'partner', 'products'],
 };
 

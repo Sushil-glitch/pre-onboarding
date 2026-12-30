@@ -22,13 +22,13 @@ const BRAND_META = {
       'Hello! Calling from Digital Footprint by Akshara Enterprises. We help local businesses get more direct inquiries through conversion-ready websites, SEO, and Instagram/Facebook growth. How are you currently bringing in online leads?',
   },
   RENOVATE_AI: {
-    name: 'Renovate AI',
+    name: 'Renewvate AI',
     subtitle: 'Advanced AI & 3D Digital Experiences',
     sopReference:
-      'Renovate AI is our advanced digital tier offering 3D models, interactive portfolios, and 3D-effect websites (for example, visualizing building construction and floor plans for real estate and construction firms). Always capture: (1) upcoming project/launch timeline, (2) whether they have CAD/floor plans or photos ready, (3) target buyer profile, and (4) pitch a 10-minute live 3D demo link over WhatsApp.',
+      'Renewvate AI is our advanced digital tier offering 3D models, interactive portfolios, and 3D-effect websites (for example, visualizing building construction and floor plans for real estate and construction firms). Always capture: (1) upcoming project/launch timeline, (2) whether they have CAD/floor plans or photos ready, (3) target buyer profile, and (4) pitch a 10-minute live 3D demo link over WhatsApp.',
     requirementPrompt: 'We have a new residential project launching soon and want a full digital package with a 3D portfolio walkthrough.',
     idealOpening:
-      'Hi! Reaching out from Renovate AI, the advanced 3D & AI wing of Akshara Enterprises. We build interactive 3D project walkthroughs and modern websites that help real estate and construction brands close buyers faster. Are you launching any projects soon?',
+      'Hi! Reaching out from Renewvate AI, the advanced 3D & AI wing of Akshara Enterprises. We build interactive 3D project walkthroughs and modern websites that help real estate and construction brands close buyers faster. Are you launching any projects soon?',
   },
   SCALEWISE_PRO: {
     name: 'ScaleWise Pro',
@@ -108,7 +108,7 @@ const SANDBOX_LEADS = [
   { sector: 'IT Companies', companyName: 'Skyline Softworks', phoneNumber: '+91 99001 55190', location: 'Chennai, TN', source: 'Event Lead', notesHint: 'Interested in Talenty SLA' },
 
   // Real Estate (5)
-  { sector: 'Real Estate', companyName: 'Sovereign Estates & Developers', phoneNumber: '+91 98451 22301', location: 'Whitefield, Bengaluru', source: 'IndiaMART', notesHint: 'Launching 2BHK/3BHK tower; good Renovate AI lead' },
+  { sector: 'Real Estate', companyName: 'Sovereign Estates & Developers', phoneNumber: '+91 98451 22301', location: 'Whitefield, Bengaluru', source: 'IndiaMART', notesHint: 'Launching 2BHK/3BHK tower; good Renewvate AI lead' },
   { sector: 'Real Estate', companyName: 'GreenMeadows Properties', phoneNumber: '+91 98862 33418', location: 'Kochi, KL', source: 'Instagram Ad', notesHint: 'Needs local SEO & 3D brochure' },
   { sector: 'Real Estate', companyName: 'UrbanCrest Realtors', phoneNumber: '+91 97390 19844', location: 'Gurugram, HR', source: '', notesHint: 'Blank source — keep record intact' },
   { sector: 'Real Estate', companyName: 'PrimeHorizon Homes', phoneNumber: '+91 96112 77805', location: 'Mysuru, KA', source: 'JustDial', notesHint: 'Asks for WhatsApp samples' },
@@ -119,7 +119,7 @@ const SANDBOX_LEADS = [
   { sector: 'Construction', companyName: 'ApexStruct Builders', phoneNumber: '+91 98803 91234', location: 'Coimbatore, TN', source: 'Google Maps', notesHint: 'Needs interactive 3D project walkthrough' },
   { sector: 'Construction', companyName: 'SolidBase Infra Group', phoneNumber: '+91 97411 45098', location: '', source: 'Referral', notesHint: 'Location missing — confirm city on call' },
   { sector: 'Construction', companyName: 'MetroFrame Engineering', phoneNumber: '+91 96200 33120', location: 'Ahmedabad, GJ', source: 'Website Form', notesHint: 'Short on time — schedule callback' },
-  { sector: 'Construction', companyName: 'BuildCraft Associates', phoneNumber: '+91 99450 87231', location: 'Mangaluru, KA', source: 'JustDial', notesHint: 'Good fit for Renovate AI + Talenty' },
+  { sector: 'Construction', companyName: 'BuildCraft Associates', phoneNumber: '+91 99450 87231', location: 'Mangaluru, KA', source: 'JustDial', notesHint: 'Good fit for Renewvate AI + Talenty' },
 
   // Tours & Travels (5)
   { sector: 'Tours & Travels', companyName: 'WanderPeak Holidays', phoneNumber: '+91 98453 10945', location: 'Bengaluru, KA', source: 'Instagram Ad', notesHint: 'Wants better booking website & reels' },
@@ -133,7 +133,7 @@ const SANDBOX_LEADS = [
   { sector: 'Hotels', companyName: 'CoastalBreeze Boutique Hotel', phoneNumber: '+91 98805 55671', location: 'Pondicherry', source: 'Website Form', notesHint: 'Needs direct booking site' },
   { sector: 'Hotels', companyName: 'Hilltop Heritage Inn', phoneNumber: '+91 97404 71290', location: 'Ooty, TN', source: 'Referral', notesHint: 'Owner usually busy before 4 PM' },
   { sector: 'Hotels', companyName: 'MapleCourt Suites', phoneNumber: '+91 96202 88941', location: '', source: 'Instagram Ad', notesHint: 'Blank location — verify branch city' },
-  { sector: 'Hotels', companyName: 'Silversands Resort & Spa', phoneNumber: '+91 99003 12456', location: 'Udaipur, RJ', source: 'Trade Expo', notesHint: 'Interested in 3D room tour (Renovate AI)' },
+  { sector: 'Hotels', companyName: 'Silversands Resort & Spa', phoneNumber: '+91 99003 12456', location: 'Udaipur, RJ', source: 'Trade Expo', notesHint: 'Interested in 3D room tour (Renewvate AI)' },
 
   // Cafes (5)
   { sector: 'Cafes', companyName: 'Roast & Rhythm Coffee', phoneNumber: '+91 98455 77102', location: 'Koramangala, Bengaluru', source: 'Instagram Ad', notesHint: 'Needs Instagram growth & local ads' },
@@ -168,7 +168,14 @@ async function seedPitchData({ creatorId = null } = {}) {
             personaState: p.personaState,
           },
         },
-        update: {},
+        update:
+          brandKey === 'RENOVATE_AI'
+            ? {
+                title: `${meta.name} — ${p.personaLabel}`,
+                sopReference: meta.sopReference,
+                hiddenIdealPitch: `${meta.idealOpening}\n\nStrategy: ${p.idealPitchSuffix}`,
+              }
+            : {},
         create: {
           title: `${meta.name} — ${p.personaLabel}`,
           brand: brandKey,

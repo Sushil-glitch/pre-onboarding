@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Plus, BookOpen, UserPlus, Upload, ShieldCheck, Trash2 } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { CheckCircle2, Clock, Plus, BookOpen, UserPlus, Upload, ShieldCheck, Trash2, Download } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -15,8 +16,10 @@ export function ModulesPage() {
   const [departments, setDepartments] = useState([]);
   const [trainees, setTrainees] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchParams] = useSearchParams();
   const [selected, setSelected] = useState(null);
-  const [deptFilter, setDeptFilter] = useState('ALL');
+  const [deptFilter, setDeptFilter] = useState(searchParams.get('department') || 'ALL');
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', content: '', durationMinutes: 30, departmentId: '' });
   const [assignModal, setAssignModal] = useState(null);
@@ -46,6 +49,35 @@ export function ModulesPage() {
     window.addEventListener('app:sync', onSync);
     return () => window.removeEventListener('app:sync', onSync);
   }, []);
+
+  const handleDownloadPdf = async (mod) => {
+    setDownloadingPdf(true);
+    try {
+      const apiBase =
+        import.meta.env.VITE_API_URL ||
+        (import.meta.env.PROD ? 'https://pre-onboarding.onrender.com/api/v1' : 'http://localhost:5000/api/v1');
+      const token = localStorage.getItem('auth_token');
+      const res = await fetch(`${apiBase}/modules/${mod.id}/pdf`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error('Unable to download PDF chapter');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeName = mod.title.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60) || 'module';
+      a.download = `${safeName}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast('Module PDF downloaded');
+    } catch (err) {
+      toast(err.message || 'PDF download failed', 'error');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
 
   const handleComplete = async (mod) => {
     try {
@@ -263,6 +295,15 @@ export function ModulesPage() {
                   <h2 className="text-base font-semibold text-slate-900 mt-0.5">{selected.title}</h2>
                   <p className="text-xs text-slate-500 mt-1">{selected.description}</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadPdf(selected)}
+                  disabled={downloadingPdf}
+                  className="px-3 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 disabled:opacity-60"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {downloadingPdf ? 'Preparing PDF...' : 'Download PDF'}
+                </button>
                 {canEdit && selected.status === 'DRAFT' && (
                   <button
                     onClick={() => handleApproveDraft(selected)}
