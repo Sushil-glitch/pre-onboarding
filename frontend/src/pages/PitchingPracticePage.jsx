@@ -526,7 +526,7 @@ export function PitchingPracticePage() {
       {tab === 'pitch' && (
         <div className="space-y-5">
           {/* Brand Selector */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
             {BRANDS.map((b) => {
               const active = selectedBrand === b.key;
               return (
@@ -679,7 +679,7 @@ export function PitchingPracticePage() {
                   <div className="h-64 overflow-y-auto rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-2.5">
                     {transcript.length === 0 ? (
                       <div className="h-full flex items-center justify-center text-xs text-slate-400">
-                        Click <strong>Start Call</strong> to begin your interactive mock call with this AI client persona.
+                        <span>Click <strong>Start Call</strong> to begin your interactive mock call with this AI client persona.</span>
                       </div>
                     ) : (
                       transcript.map((item, idx) => (
