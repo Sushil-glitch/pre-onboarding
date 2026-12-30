@@ -21,7 +21,7 @@ export function UnauthorizedPage() {
         </div>
         <div className="flex items-center justify-center gap-2 pt-2">
           <button
-            onClick={() => navigate(user ? getDashboardPath(user.role) : '/')}
+            onClick={() => navigate(user ? getDashboardPath(user) : '/')}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium rounded-md"
           >
             <ArrowLeft className="h-3.5 w-3.5" />

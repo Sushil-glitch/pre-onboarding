@@ -100,7 +100,7 @@ export function HomePage() {
 
   const handleSignInClick = () => {
     if (user) {
-      navigate(getDashboardPath(user.role));
+      navigate(getDashboardPath(user));
     } else {
       navigate('/login');
     }

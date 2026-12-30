@@ -54,8 +54,10 @@ export function DashboardPage() {
     };
   }, [loadDashboard]);
 
-  if (user.role === 'TRAINEE' && user.department?.code === 'TECHNOLOGY') {
-    return <Navigate to="/tech/dashboard" replace />;
+  if (user.role === 'TRAINEE') {
+    if (user.department?.code === 'TECHNOLOGY') return <Navigate to="/tech/dashboard" replace />;
+    if (user.department?.code === 'BUSINESS_ANALYST') return <Navigate to="/ba-practice" replace />;
+    if (user.department?.code === 'DATA_ANALYST') return <Navigate to="/da-practice" replace />;
   }
 
   if (loading) return <Loader label="Loading dashboard metrics..." />;

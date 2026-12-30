@@ -216,7 +216,7 @@ router.patch(
       title: 'Call Audit Reviewed',
       message: `Your audit for "${submission.scenario.title}" was reviewed (Score: ${req.body.trainerScore}%).`,
       type: 'FEEDBACK',
-      link: '/call-audits',
+      link: '/pitching-practice',
     });
 
     res.json({ success: true, data: submission });
