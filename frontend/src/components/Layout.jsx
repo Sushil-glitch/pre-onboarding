@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -27,6 +27,7 @@ import {
   Library,
   LifeBuoy,
   Mail,
+  PlayCircle,
 } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -34,6 +35,7 @@ import { Badge } from './Badge';
 
 const NAV_ITEMS = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/onboarding-guide', label: 'Onboarding Guide', icon: PlayCircle, roles: ['TRAINEE'] },
   { to: '/super-admin/users', label: 'User Management', icon: Users, roles: ['SUPER_ADMIN'] },
   { to: '/employees', label: 'Employees & Onboarding', icon: Users, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'] },
   { to: '/departments', label: 'Departments', icon: Building2, roles: ['SUPER_ADMIN', 'HR'] },
@@ -60,6 +62,7 @@ const NAV_ITEMS = [
 export function Layout() {
   const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -417,6 +420,17 @@ export function Layout() {
             </div>
           </form>
         </div>
+      )}
+
+      {user?.role === 'TRAINEE' && location.pathname !== '/onboarding-guide' && (
+        <Link
+          to="/onboarding-guide"
+          title="Watch Onboarding Guide"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-900 hover:bg-teal-700 text-white text-xs font-medium shadow-lg transition-colors"
+        >
+          <PlayCircle className="h-4 w-4 text-teal-300" />
+          <span className="hidden sm:inline">Onboarding Guide</span>
+        </Link>
       )}
     </div>
   );

@@ -24,6 +24,7 @@ const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((m) =>
 const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ default: m.AttemptsPage })));
 const FeedbackRetrainingPage = lazy(() => import('./pages/FeedbackRetrainingPage').then((m) => ({ default: m.FeedbackRetrainingPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const OnboardingGuidePage = lazy(() => import('./pages/OnboardingGuidePage').then((m) => ({ default: m.OnboardingGuidePage })));
 const EmailManagementPage = lazy(() => import('./pages/EmailManagementPage').then((m) => ({ default: m.EmailManagementPage })));
 const TechDashboardPage = lazy(() => import('./pages/tech/TechDashboardPage').then((m) => ({ default: m.TechDashboardPage })));
 const TechProfilePage = lazy(() => import('./pages/tech/TechProfilePage').then((m) => ({ default: m.TechProfilePage })));
@@ -151,6 +152,14 @@ export default function App() {
                 element={
                   <ProtectedRoute roles={['SUPER_ADMIN', 'HR']}>
                     <DepartmentsPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/onboarding-guide"
+                element={
+                  <ProtectedRoute roles={['TRAINEE']}>
+                    <OnboardingGuidePage />
                   </ProtectedRoute>
                 }
               />
