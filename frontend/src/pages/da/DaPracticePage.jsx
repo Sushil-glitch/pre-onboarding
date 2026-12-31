@@ -54,16 +54,18 @@ export function DaPracticePage() {
     anomalies: '',
   });
   const [auditForm, setAuditForm] = useState({
-    sampleCallId: 'SAMPLE-01',
+    sampleCallId: 'SAMPLE-02',
     sampleCallTitle: 'Talenty Discovery Call (Anonymized)',
-    greeting: 4,
-    clarity: 4,
-    brandAccuracy: 4,
-    objectionHandling: 3,
-    remarkLogging: 4,
-    remarkAccuracyFlag: true,
+    greeting: '',
+    clarity: '',
+    brandAccuracy: '',
+    objectionHandling: '',
+    remarkLogging: '',
+    remarkAccuracyFlag: false,
     auditNotes: '',
   });
+  const [improvedPreview, setImprovedPreview] = useState(null);
+  const [improvingNotes, setImprovingNotes] = useState(false);
   const [csvText, setCsvText] = useState(
     'company_name,phone,location,sector\nAcme IT,+91 9845011201,Bengaluru,IT Companies\nBeta Homes,,Whitefield,Real Estate\nAcme IT,+91 9845011201,Bengaluru,IT Companies'
   );
@@ -308,7 +310,34 @@ export function DaPracticePage() {
       {tab === 'analyzer' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form onSubmit={(e) => handleSubmitWork(e, 'pos_cos_analysis')} className="lg:col-span-5 card p-5 space-y-3 h-fit">
-            <h2 className="text-sm font-bold text-slate-900">Submit POS / COS / Follow-Up Analysis</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">Submit POS / COS / Follow-Up Analysis</h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const token = localStorage.getItem('auth_token');
+                    const r = await fetch(`${API_BASE}/da/practice-csv/pos-cos`, {
+                      headers: token ? { Authorization: `Bearer ${token}` } : {},
+                    });
+                    if (!r.ok) throw new Error('Download failed');
+                    const blob = await r.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'pos-cos-100-row-practice.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    toast('Downloaded 100-row POS/COS practice CSV (no answer key)');
+                  } catch (err) {
+                    toast(err.message || 'CSV download failed', 'error');
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800"
+              >
+                <Download className="w-3 h-3" /> 100-Row Practice CSV
+              </button>
+            </div>
             <select value={subForm.datasetId} onChange={(e) => setSubForm({ ...subForm, datasetId: e.target.value })} className="input w-full text-xs">
               <option value="">Select Sandbox Dataset (optional)</option>
               {datasets.map((d) => <option key={d.id} value={d.id}>{d.datasetName}</option>)}
@@ -346,7 +375,7 @@ export function DaPracticePage() {
               {['greeting', 'clarity', 'brandAccuracy', 'objectionHandling', 'remarkLogging'].map((k) => (
                 <label key={k} className="space-y-1">
                   <span className="capitalize text-slate-600">{k.replace(/([A-Z])/g, ' $1')}</span>
-                  <input type="number" min={1} max={5} value={auditForm[k]} onChange={(e) => setAuditForm({ ...auditForm, [k]: e.target.value })} className="input w-full text-xs" />
+                  <input type="number" required min={1} max={5} placeholder="1–5" value={auditForm[k]} onChange={(e) => setAuditForm({ ...auditForm, [k]: e.target.value })} className="input w-full text-xs" />
                 </label>
               ))}
             </div>
@@ -385,6 +414,54 @@ export function DaPracticePage() {
             <input required placeholder="Report Title" value={subForm.title} onChange={(e) => setSubForm({ ...subForm, title: e.target.value })} className="input w-full text-xs" />
             <input placeholder="Key anomalies found (comma separated)" value={subForm.anomalies} onChange={(e) => setSubForm({ ...subForm, anomalies: e.target.value })} className="input w-full text-xs" />
             <textarea required rows={4} placeholder="Executive Summary: why numbers shifted, bottlenecks, and recommendations..." value={subForm.executiveSummary} onChange={(e) => setSubForm({ ...subForm, executiveSummary: e.target.value })} className="input w-full text-xs" />
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={improvingNotes || subForm.executiveSummary.trim().length < 5}
+                onClick={async () => {
+                  setImprovingNotes(true);
+                  try {
+                    const res = await api.post('/pitching/improve-notes', { notes: subForm.executiveSummary, mode: 'improve' });
+                    setImprovedPreview(res.data);
+                    if (res.data?.warning) toast(res.data.warning, 'error');
+                  } catch (err) {
+                    toast(err.message || 'AI assistant unavailable — keeping original notes', 'error');
+                  } finally {
+                    setImprovingNotes(false);
+                  }
+                }}
+                className="px-3 py-1.5 text-xs font-medium rounded-md border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 disabled:opacity-50"
+              >
+                {improvingNotes ? 'Improving...' : 'Improve my notes (AI)'}
+              </button>
+              <span className="text-[11px] text-slate-500">Optional — original notes stay intact until you accept.</span>
+            </div>
+            {improvedPreview && (
+              <div className="p-3 rounded-md bg-amber-50 border border-amber-200 text-xs space-y-2">
+                <p className="font-semibold text-amber-900">Preview Suggested Version ({improvedPreview.mode})</p>
+                <p className="text-slate-800 whitespace-pre-line">{improvedPreview.improvedNotes}</p>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSubForm({ ...subForm, executiveSummary: improvedPreview.improvedNotes });
+                      setImprovedPreview(null);
+                      toast('Improved notes applied');
+                    }}
+                    className="px-2.5 py-1 text-[11px] font-medium rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                  >
+                    Use Improved Version
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setImprovedPreview(null)}
+                    className="px-2.5 py-1 text-[11px] font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                  >
+                    Keep Original
+                  </button>
+                </div>
+              </div>
+            )}
             <button type="submit" className="btn-primary w-full text-xs">Submit Review Report</button>
           </form>
 

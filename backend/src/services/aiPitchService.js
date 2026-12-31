@@ -238,14 +238,24 @@ function ruleBasedScore({ scenario, transcript, traineeSkillLevel = 'fresher_bde
 
   const autoScore = Math.min(100, pitchDelivery + toneHandling + requirementCapture + objectionConversion);
 
+  const objectionRaised = ['RUDE_BRUSH_OFF', 'NOT_INTERESTED', 'NEUTRAL_BUSY'].includes(scenario.personaState);
+
   // 0-100 visual radar breakdown for V2 AI Pitch Visualizer
   const skillBreakdown = {
-    clarity: Math.max(20, Math.min(100, Math.round((pitchDelivery / 25) * 100))),
-    tone: Math.max(20, Math.min(100, Math.round((toneHandling / 25) * 100))),
-    discovery: Math.max(20, Math.min(100, Math.round((requirementCapture / 25) * 100))),
-    objection_handling: Math.max(20, Math.min(100, Math.round((objectionConversion / 25) * 100))),
-    sop_accuracy: Math.max(20, Math.min(100, Math.min(100, 42 + brandHits * 15 - verbatimPenalty * 2))),
+    clarity: Math.max(0, Math.min(100, Math.round((pitchDelivery / 25) * 100))),
+    tone: Math.max(0, Math.min(100, Math.round((toneHandling / 25) * 100))),
+    discovery: Math.max(0, Math.min(100, Math.round((requirementCapture / 25) * 100))),
+    objection_handling: objectionRaised
+      ? Math.max(0, Math.min(100, Math.round((objectionConversion / 25) * 100)))
+      : Math.max(0, Math.min(100, Math.round((objectionConversion / 25) * 100))),
+    sop_accuracy: Math.max(0, Math.min(100, 42 + brandHits * 15 - verbatimPenalty * 2)),
   };
+
+  if (!objectionRaised) {
+    skillBreakdown.objection_note = 'Insufficient evidence — client raised no objection in this scenario.';
+  }
+
+  const scoreFormula = `Total (${autoScore}/100) = Pitch Delivery (${pitchDelivery}/25) + Tone (${toneHandling}/25) + Discovery (${requirementCapture}/25) + Next Step/Objection (${objectionConversion}/25)${verbatimPenalty ? ` (verbatim penalty -${verbatimPenalty})` : ''}.`;
 
   const strengths = [];
   if (politeHits >= 1) strengths.push('Maintained a respectful, calm, and approachable tone during the conversation.');
@@ -273,7 +283,7 @@ function ruleBasedScore({ scenario, transcript, traineeSkillLevel = 'fresher_bde
   const talkListenRatio = computeTalkListenRatio(transcript);
   const timestampedHighlights = buildHighlights(transcript, scenario);
 
-  const politeFeedbackText = `Thank you for completing this ${scenario.personaLabel} mock call as a ${levelInfo.label}. ${strengths[0]} On your next attempt, focus gently on one small upgrade: ${nextAttemptTips[0]} You are building strong habits — keep practicing at your own pace!`;
+  const politeFeedbackText = `Thank you for completing this ${scenario.personaLabel} mock call as a ${levelInfo.label}. ${strengths[0]} On your next attempt, focus gently on one small upgrade: ${nextAttemptTips[0]} ${scoreFormula}${skillBreakdown.objection_note ? ' ' + skillBreakdown.objection_note : ''}`;
 
   return {
     autoScore,

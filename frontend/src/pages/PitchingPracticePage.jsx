@@ -242,6 +242,9 @@ export function PitchingPracticePage() {
     }
   };
 
+  const [isListening, setIsListening] = useState(false);
+  const spokenBufferRef = useRef('');
+
   const toggleVoiceInput = () => {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRec) {
@@ -249,33 +252,54 @@ export function PitchingPracticePage() {
       return;
     }
     if (recognitionRef.current) {
-      recognitionRef.current.stop();
+      // Finish speaking: stop recognition and send ONE complete accumulated turn
+      const fullTurn = spokenBufferRef.current.trim();
+      const rec = recognitionRef.current;
       recognitionRef.current = null;
+      setIsListening(false);
+      try { rec.stop(); } catch {}
+      if (fullTurn) {
+        spokenBufferRef.current = '';
+        sendTraineeTurn(fullTurn);
+      }
       return;
     }
+    spokenBufferRef.current = '';
     const rec = new SpeechRec();
     rec.lang = 'en-IN';
-    rec.interimResults = false;
+    rec.continuous = true;
+    rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.onresult = (event) => {
-      const spoken = event.results?.[0]?.[0]?.transcript || '';
-      if (spoken.trim()) {
-        sendTraineeTurn(spoken.trim());
+      let finals = '';
+      let interim = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        if (res.isFinal) finals += `${res[0]?.transcript || ''} `;
+        else interim += `${res[0]?.transcript || ''} `;
       }
+      const combined = `${finals}${interim}`.replace(/\s+/g, ' ').trim();
+      spokenBufferRef.current = finals.trim() || combined;
+      if (combined) setTypedInput(combined);
     };
     rec.onend = () => {
       recognitionRef.current = null;
+      setIsListening(false);
     };
-    rec.onerror = () => {
+    rec.onerror = (evt) => {
+      if (evt?.error === 'no-speech') return;
       recognitionRef.current = null;
-      toast('Could not capture speech. Try speaking again or type your response.', 'error');
+      setIsListening(false);
+      toast('Microphone error or permission denied. Retry or type your response below.', 'error');
     };
     try {
       recognitionRef.current = rec;
+      setIsListening(true);
       rec.start();
-      toast('Listening... speak your response now.');
+      toast('Listening... Pause if needed, then tap Finish speaking to send one complete turn.');
     } catch {
       recognitionRef.current = null;
+      setIsListening(false);
       toast('Microphone recognition is already active or unavailable. Try typing below.', 'error');
     }
   };
@@ -727,10 +751,23 @@ export function PitchingPracticePage() {
                         <button
                           type="button"
                           onClick={toggleVoiceInput}
-                          className="btn-secondary p-2.5"
-                          title="Speak response (Web Speech STT)"
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md border transition-colors ${
+                            isListening
+                              ? 'bg-teal-600 text-white border-teal-600'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                          title={isListening ? 'Tap to finish speaking and send turn' : 'Tap once to start speaking'}
                         >
-                          {micActive ? <Mic className="w-4 h-4 text-teal-600" /> : <MicOff className="w-4 h-4 text-slate-500" />}
+                          {isListening ? (
+                            <>
+                              <Mic className="w-3.5 h-3.5 animate-pulse" />
+                              Finish speaking
+                            </>
+                          ) : micActive ? (
+                            <Mic className="w-4 h-4 text-teal-600" />
+                          ) : (
+                            <MicOff className="w-4 h-4 text-slate-500" />
+                          )}
                         </button>
                         <button
                           type="button"
