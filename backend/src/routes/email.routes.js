@@ -182,6 +182,16 @@ router.post(
       subject: z.string().trim().min(2).max(200),
       text: z.string().trim().min(2).max(20000),
       html: z.string().max(40000).optional(),
+      attachments: z
+        .array(
+          z.object({
+            filename: z.string().trim().min(1).max(120),
+            content: z.string().min(1).max(1200000),
+            contentType: z.string().trim().max(80).optional(),
+          })
+        )
+        .max(6)
+        .optional(),
     })
   ),
   asyncHandler(async (req, res) => {
@@ -197,14 +207,20 @@ router.post(
       greetingTimeout: 8000,
       socketTimeout: 10000,
     });
+    const attachments = (req.body.attachments || []).map((a) => ({
+      filename: a.filename,
+      content: Buffer.from(a.content, 'base64'),
+      ...(a.contentType ? { contentType: a.contentType } : {}),
+    }));
     const info = await transporter.sendMail({
       from: env.smtp.from || env.smtp.user,
       to: Array.isArray(req.body.to) ? req.body.to.join(', ') : req.body.to,
       subject: req.body.subject,
       text: req.body.text,
       ...(req.body.html ? { html: req.body.html } : {}),
+      ...(attachments.length ? { attachments } : {}),
     });
-    res.json({ success: true, data: { messageId: info.messageId, accepted: info.accepted } });
+    res.json({ success: true, data: { messageId: info.messageId, accepted: info.accepted, attachmentCount: attachments.length } });
   })
 );
 
