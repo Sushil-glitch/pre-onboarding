@@ -40,6 +40,7 @@ const NAV_ITEMS = [
   { to: '/employees', label: 'Employees & Onboarding', icon: Users, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'] },
   { to: '/departments', label: 'Departments', icon: Building2, roles: ['SUPER_ADMIN', 'HR'] },
   { to: '/modules', label: 'Training Modules', icon: BookOpen, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
+  { to: '/library', label: 'SOP & File Library', icon: Library, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/pitching-practice', label: 'Pitching Practice', icon: Headphones, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], hideForTechTrainee: true },
   { to: '/ba-practice', label: 'Business Analyst Practice', icon: Briefcase, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], baOnly: true },
   { to: '/da-practice', label: 'Data Analyst Practice', icon: ClipboardCheck, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], daOnly: true },

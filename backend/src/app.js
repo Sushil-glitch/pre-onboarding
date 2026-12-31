@@ -28,6 +28,7 @@ const emailRoutes = require('./routes/email.routes');
 const pitchingRoutes = require('./routes/pitching.routes');
 const baRoutes = require('./routes/ba.routes');
 const daRoutes = require('./routes/da.routes');
+const libraryRoutes = require('./routes/library.routes');
 
 const swaggerSpec = {
   openapi: '3.0.3',
@@ -72,6 +73,7 @@ const allowedOrigins = Array.from(
     ...env.corsOrigin.split(',').map((o) => o.trim().replace(/\/+$/, '')).filter(Boolean),
     'http://localhost:5173',
     'https://ae-preonboarding.vercel.app',
+    'https://onbaordprosushil.vercel.app',
   ])
 );
 
@@ -134,6 +136,7 @@ v1.use('/emails', emailRoutes);
 v1.use('/pitching', pitchingRoutes);
 v1.use('/ba', baRoutes);
 v1.use('/da', daRoutes);
+v1.use('/library', libraryRoutes);
 
 app.use('/api/v1', v1);
 

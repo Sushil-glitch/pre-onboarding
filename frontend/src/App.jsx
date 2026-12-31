@@ -25,6 +25,7 @@ const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ de
 const FeedbackRetrainingPage = lazy(() => import('./pages/FeedbackRetrainingPage').then((m) => ({ default: m.FeedbackRetrainingPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const OnboardingGuidePage = lazy(() => import('./pages/OnboardingGuidePage').then((m) => ({ default: m.OnboardingGuidePage })));
+const LibraryPage = lazy(() => import('./pages/LibraryPage').then((m) => ({ default: m.LibraryPage })));
 const EmailManagementPage = lazy(() => import('./pages/EmailManagementPage').then((m) => ({ default: m.EmailManagementPage })));
 const TechDashboardPage = lazy(() => import('./pages/tech/TechDashboardPage').then((m) => ({ default: m.TechDashboardPage })));
 const TechProfilePage = lazy(() => import('./pages/tech/TechProfilePage').then((m) => ({ default: m.TechProfilePage })));
@@ -164,6 +165,7 @@ export default function App() {
                 }
               />
               <Route path="/modules" element={<ModulesPage />} />
+              <Route path="/library" element={<LibraryPage />} />
               <Route path="/pitching-practice" element={<PitchingPracticePage />} />
               <Route path="/ba-practice" element={<BaPracticePage />} />
               <Route path="/da-practice" element={<DaPracticePage />} />

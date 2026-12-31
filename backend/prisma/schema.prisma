@@ -1234,3 +1234,51 @@ model DaCallAuditLog {
   @@index([traineeId])
   @@map("da_call_audit_logs")
 }
+
+// =========================================================================
+// SOP & FILE LIBRARY (Imported from Aarambh — 5 Selected Folders, 129 Files)
+// =========================================================================
+
+model LibraryFolder {
+  id          String          @id @default(cuid())
+  sourceId    String?         @unique
+  name        String
+  description String?
+  color       String?
+  parentId    String?
+  parent      LibraryFolder?  @relation("LibraryFolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    LibraryFolder[] @relation("LibraryFolderTree")
+  orderIndex  Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  files       LibraryFile[]
+
+  @@index([parentId])
+  @@index([orderIndex])
+  @@map("library_folders")
+}
+
+model LibraryFile {
+  id          String         @id @default(cuid())
+  sourceId    String?        @unique
+  folderId    String
+  folder      LibraryFolder  @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  type        String         @default("PDF") // PDF | VIDEO | NOTE | IMAGE | AUDIO | LINK
+  fileUrl     String
+  fileSize    Int            @default(0)
+  orderIndex  Int            @default(0)
+  isPublished Boolean        @default(true)
+  taskText    String?
+  version     Int            @default(1)
+  updatedById String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([folderId])
+  @@index([type])
+  @@index([isPublished])
+  @@map("library_files")
+}

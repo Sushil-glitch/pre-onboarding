@@ -4,6 +4,7 @@ const { seedTechnologyData } = require('./seedTech');
 const { seedPitchData } = require('./seedPitch');
 const { seedDepartmentModules } = require('./seedDepartments');
 const { seedBaDaData } = require('./seedBaDa');
+const { importAarambhLibrary } = require('./importAarambhLibrary');
 
 const prisma = new PrismaClient();
 
@@ -74,6 +75,7 @@ async function seedCore({ resetPasswords = false } = {}) {
   await seedDepartmentModules({ creatorId: superAdmin.id });
   await seedBaDaData({ creatorId: superAdmin.id, resetPasswords });
   await seedPitchData({ creatorId: superAdmin.id });
+  await importAarambhLibrary();
   console.log('Clean seed completed (departments, modules, datasets, and Super Admin preserved; no dummy role accounts created).');
 }
 
