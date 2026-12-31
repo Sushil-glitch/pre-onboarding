@@ -30,6 +30,7 @@ const baRoutes = require('./routes/ba.routes');
 const daRoutes = require('./routes/da.routes');
 const libraryRoutes = require('./routes/library.routes');
 const hrRecruitmentRoutes = require('./routes/hrRecruitment.routes');
+const bizOpsRoutes = require('./routes/bizOps.routes');
 
 const swaggerSpec = {
   openapi: '3.0.3',
@@ -139,6 +140,7 @@ v1.use('/ba', baRoutes);
 v1.use('/da', daRoutes);
 v1.use('/library', libraryRoutes);
 v1.use('/hr-recruitment', hrRecruitmentRoutes);
+v1.use('/biz-ops', bizOpsRoutes);
 
 app.use('/api/v1', v1);
 

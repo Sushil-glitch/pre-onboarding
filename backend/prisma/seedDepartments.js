@@ -237,6 +237,19 @@ async function seedDepartmentModules({ creatorId = null } = {}) {
   }
 
   console.log(`Seeded multi-department training modules (added ${createdCount} new modules across Callers, Call Audit / DA, and Sales Acquisitions).`);
+
+  // Ensure BUSINESS_OPERATIONS department exists idempotently
+  await prisma.department.upsert({
+    where: { code: 'BUSINESS_OPERATIONS' },
+    update: { name: 'Business Operations', isActive: true },
+    create: {
+      name: 'Business Operations',
+      code: 'BUSINESS_OPERATIONS',
+      description: 'Daily business operations, cross-department coordination, procurement, quotations, reporting, and SOP execution.',
+      isActive: true,
+    },
+  });
+
   return { createdCount };
 }
 

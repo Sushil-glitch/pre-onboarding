@@ -19,6 +19,7 @@ const CallAuditsPage = lazy(() => import('./pages/CallAuditsPage').then((m) => (
 const PitchingPracticePage = lazy(() => import('./pages/PitchingPracticePage').then((m) => ({ default: m.PitchingPracticePage })));
 const BaPracticePage = lazy(() => import('./pages/ba/BaPracticePage').then((m) => ({ default: m.BaPracticePage })));
 const DaPracticePage = lazy(() => import('./pages/da/DaPracticePage').then((m) => ({ default: m.DaPracticePage })));
+const BusinessOpsPage = lazy(() => import('./pages/bizops/BusinessOpsPage').then((m) => ({ default: m.BusinessOpsPage })));
 const MockSalesPage = lazy(() => import('./pages/MockSalesPage').then((m) => ({ default: m.MockSalesPage })));
 const AssessmentsPage = lazy(() => import('./pages/AssessmentsPage').then((m) => ({ default: m.AssessmentsPage })));
 const AttemptsPage = lazy(() => import('./pages/AttemptsPage').then((m) => ({ default: m.AttemptsPage })));
@@ -74,6 +75,9 @@ function TraineeDashboardGate() {
   }
   if (user?.department?.code === 'DATA_ANALYST') {
     return <Navigate to="/da-practice" replace />;
+  }
+  if (user?.department?.code === 'BUSINESS_OPERATIONS') {
+    return <Navigate to="/biz-ops" replace />;
   }
   return <DashboardPage />;
 }
@@ -170,6 +174,7 @@ export default function App() {
               <Route path="/pitching-practice" element={<PitchingPracticePage />} />
               <Route path="/ba-practice" element={<BaPracticePage />} />
               <Route path="/da-practice" element={<DaPracticePage />} />
+              <Route path="/biz-ops" element={<BusinessOpsPage />} />
               <Route path="/call-audits" element={<Navigate to="/pitching-practice" replace />} />
               <Route path="/mock-sales" element={<MockSalesPage />} />
               <Route path="/assessments/practice" element={<AssessmentsPage type="PRACTICE" />} />

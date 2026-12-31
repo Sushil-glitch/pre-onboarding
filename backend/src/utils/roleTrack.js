@@ -10,8 +10,8 @@ const TRACK_REQUIRED_ROLES = ['TRAINER_MANAGER', 'TRAINEE'];
 const ALLOWED_TRACKS_BY_ROLE = {
   SUPER_ADMIN: null, // ALL (department optional)
   HR: null, // ALL (department optional)
-  TRAINER_MANAGER: ['CALL_AUDIT', 'SALESPOINT', 'SALES_ACQUISITION', 'TECHNOLOGY', 'BUSINESS_ANALYST', 'DATA_ANALYST'],
-  TRAINEE: ['CALL_AUDIT', 'SALESPOINT', 'SALES_ACQUISITION', 'TECHNOLOGY', 'BUSINESS_ANALYST', 'DATA_ANALYST'],
+  TRAINER_MANAGER: ['CALL_AUDIT', 'SALESPOINT', 'SALES_ACQUISITION', 'TECHNOLOGY', 'BUSINESS_ANALYST', 'DATA_ANALYST', 'BUSINESS_OPERATIONS'],
+  TRAINEE: ['CALL_AUDIT', 'SALESPOINT', 'SALES_ACQUISITION', 'TECHNOLOGY', 'BUSINESS_ANALYST', 'DATA_ANALYST', 'BUSINESS_OPERATIONS'],
 };
 
 function getDashboardPathForUser(user) {
@@ -29,6 +29,7 @@ function getDashboardPathForUser(user) {
       if (deptCode === 'TECHNOLOGY') return '/tech/dashboard';
       if (deptCode === 'BUSINESS_ANALYST') return '/ba-practice';
       if (deptCode === 'DATA_ANALYST') return '/da-practice';
+      if (deptCode === 'BUSINESS_OPERATIONS') return '/biz-ops';
       return '/trainee/dashboard';
     default:
       return '/pending-approval';

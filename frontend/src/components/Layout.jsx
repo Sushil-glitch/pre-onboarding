@@ -46,6 +46,7 @@ const NAV_ITEMS = [
   { to: '/pitching-practice', label: 'Pitching Practice', icon: Headphones, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], hideForTechTrainee: true },
   { to: '/ba-practice', label: 'Business Analyst Practice', icon: Briefcase, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], baOnly: true },
   { to: '/da-practice', label: 'Data Analyst Practice', icon: ClipboardCheck, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], daOnly: true },
+  { to: '/biz-ops', label: 'Business Operations', icon: Briefcase, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], bizOpsOnly: true },
   { to: '/mock-sales', label: 'Mock Sales Scenarios', icon: Briefcase, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], hideForTechTrainee: true },
   { to: '/tech/profile', label: 'My Tech Profile', icon: UserCircle, roles: ['TRAINEE'], techOnly: true },
   { to: '/tech/setup', label: 'System Setup', icon: Laptop, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'], techOnly: true },
@@ -156,6 +157,7 @@ export function Layout() {
   const isTechUser = deptCode === 'TECHNOLOGY';
   const isBaUser = deptCode === 'BUSINESS_ANALYST';
   const isDaUser = deptCode === 'DATA_ANALYST';
+  const isBizOpsUser = deptCode === 'BUSINESS_OPERATIONS';
   const isTechTrainee = user?.role === 'TRAINEE' && isTechUser;
   const isTechManager = user?.role === 'TRAINER_MANAGER' && isTechUser;
   const visibleNav = NAV_ITEMS.filter((item) => {
@@ -166,7 +168,9 @@ export function Layout() {
     if (item.baOnly && user?.role === 'TRAINER_MANAGER' && !isBaUser) return false;
     if (item.daOnly && user?.role === 'TRAINEE' && !isDaUser) return false;
     if (item.daOnly && user?.role === 'TRAINER_MANAGER' && !isDaUser) return false;
-    if (item.hideForTechTrainee && (isTechTrainee || isTechManager || (user?.role === 'TRAINEE' && (isBaUser || isDaUser)))) return false;
+    if (item.bizOpsOnly && user?.role === 'TRAINEE' && !isBizOpsUser) return false;
+    if (item.bizOpsOnly && user?.role === 'TRAINER_MANAGER' && !isBizOpsUser) return false;
+    if (item.hideForTechTrainee && (isTechTrainee || isTechManager || (user?.role === 'TRAINEE' && (isBaUser || isDaUser || isBizOpsUser)))) return false;
     return true;
   }).map((item) =>
     item.key === 'dashboard'

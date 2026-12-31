@@ -244,6 +244,8 @@ model User {
   daSubmissions         DaSubmission[]          @relation("DaSubmissionTrainee")
   daSubmissionReviews   DaSubmission[]          @relation("DaSubmissionReviewer")
   daCallAuditLogs       DaCallAuditLog[]        @relation("DaAuditTrainee")
+  bizOpsTasks           BizOpsTask[]
+  bizOpsDailyReports    BizOpsDailyReport[]
 
   @@index([role])
   @@index([departmentId])
@@ -1317,4 +1319,56 @@ model RecruitmentCandidate {
   @@index([category])
   @@index([createdAt])
   @@map("recruitment_candidates")
+}
+
+// =========================================================================
+// Business Operations SOP Handbook, Activity Workbook & EOD Reports
+// =========================================================================
+
+model BizOpsTask {
+  id                String    @id @default(cuid())
+  date              DateTime  @default(now())
+  taskActivity      String
+  department        String    @default("Operations") // HR | Admin | BD | Procurement | IT | Creative | Operations | Client Handling | Quotation
+  description       String
+  assignedBy        String?
+  responsiblePerson String
+  status            String    @default("Not Started") // Not Started | In Progress | Pending | Completed | On Hold
+  followUpRequired  Boolean   @default(false)
+  followUpNote      String?
+  pendingItems      String?
+  remarks           String?
+  submissionDate    DateTime?
+  ownerId           String
+  owner             User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([ownerId])
+  @@index([department])
+  @@index([status])
+  @@index([date])
+  @@map("biz_ops_tasks")
+}
+
+model BizOpsDailyReport {
+  id                 String   @id @default(cuid())
+  employeeName       String
+  date               DateTime @default(now())
+  tasksAssigned      String
+  tasksCompleted     String
+  followUpActivities String?
+  pendingTasks       String?
+  challengesBlockers String?
+  nextDayActionPlan  String?
+  reportingManager   String?
+  checklistJson      Json?
+  ownerId            String
+  owner              User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([ownerId])
+  @@index([date])
+  @@map("biz_ops_daily_reports")
 }

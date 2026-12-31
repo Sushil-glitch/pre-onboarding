@@ -18,6 +18,7 @@ export function getDashboardPath(roleOrUser, departmentCode) {
       if (deptCode === 'TECHNOLOGY') return '/tech/dashboard';
       if (deptCode === 'BUSINESS_ANALYST') return '/ba-practice';
       if (deptCode === 'DATA_ANALYST') return '/da-practice';
+      if (deptCode === 'BUSINESS_OPERATIONS') return '/biz-ops';
       return '/trainee/dashboard';
     default:
       return '/';

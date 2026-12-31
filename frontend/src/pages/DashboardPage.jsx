@@ -251,6 +251,7 @@ export function DashboardPage() {
     if (user.department?.code === 'TECHNOLOGY') return <Navigate to="/tech/dashboard" replace />;
     if (user.department?.code === 'BUSINESS_ANALYST') return <Navigate to="/ba-practice" replace />;
     if (user.department?.code === 'DATA_ANALYST') return <Navigate to="/da-practice" replace />;
+    if (user.department?.code === 'BUSINESS_OPERATIONS') return <Navigate to="/biz-ops" replace />;
   }
 
   if (loading) return <Loader label="Loading dashboard metrics..." />;
