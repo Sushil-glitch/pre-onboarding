@@ -28,6 +28,7 @@ import {
   LifeBuoy,
   Mail,
   PlayCircle,
+  UserPlus,
 } from 'lucide-react';
 import { useAuth, getDashboardPath } from '../context/AuthContext';
 import { api } from '../api/client';
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { to: '/onboarding-guide', label: 'Onboarding Guide', icon: PlayCircle, roles: ['TRAINEE'] },
   { to: '/super-admin/users', label: 'User Management', icon: Users, roles: ['SUPER_ADMIN'] },
   { to: '/employees', label: 'Employees & Onboarding', icon: Users, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER'] },
+  { to: '/hr-recruitment', label: 'HR Recruitment & SOP', icon: UserPlus, roles: ['SUPER_ADMIN', 'HR'] },
   { to: '/departments', label: 'Departments', icon: Building2, roles: ['SUPER_ADMIN', 'HR'] },
   { to: '/modules', label: 'Training Modules', icon: BookOpen, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },
   { to: '/library', label: 'SOP & File Library', icon: Library, roles: ['SUPER_ADMIN', 'HR', 'TRAINER_MANAGER', 'TRAINEE'] },

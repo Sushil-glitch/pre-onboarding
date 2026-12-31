@@ -1282,3 +1282,34 @@ model LibraryFile {
   @@index([isPublished])
   @@map("library_files")
 }
+
+// =========================================================================
+// HR Recruitment, Interview Coordination, Selection & Onboarding SOP / ATS
+// =========================================================================
+
+model RecruitmentCandidate {
+  id              String    @id @default(cuid())
+  candidateName   String
+  contactNo       String
+  email           String?
+  collegeOrSource String?
+  category        String    @default("Fresher / Intern") // Fresher / Intern | Experienced
+  roleApplied     String?
+  interviewDate   DateTime?
+  round           String    @default("Screening")
+  interviewStatus String    @default("Sourced")
+  feedback        String?
+  selectionStatus String    @default("Pending") // Pending | Selected | Rejected | Hold
+  handoverStatus  String    @default("N/A") // N/A | Docs Pending | Sent to Pavan (Offer) | Handed to Onboarding | Completed
+  checklistJson   Json?
+  notes           String?
+  createdById     String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([selectionStatus])
+  @@index([interviewStatus])
+  @@index([category])
+  @@index([createdAt])
+  @@map("recruitment_candidates")
+}

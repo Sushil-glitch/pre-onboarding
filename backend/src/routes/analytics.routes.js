@@ -137,6 +137,71 @@ router.get(
       };
     });
 
+    let recruitment = null;
+    if (req.user.role === 'HR' || req.user.role === 'SUPER_ADMIN') {
+      try {
+        const allCandidates = await prisma.recruitmentCandidate.findMany({
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            candidateName: true,
+            contactNo: true,
+            roleApplied: true,
+            category: true,
+            interviewDate: true,
+            round: true,
+            interviewStatus: true,
+            selectionStatus: true,
+            handoverStatus: true,
+            checklistJson: true,
+            createdAt: true,
+          },
+        });
+        const countByStatus = (statuses) =>
+          allCandidates.filter((c) => statuses.includes(c.interviewStatus)).length;
+
+        recruitment = {
+          summary: {
+            total: allCandidates.length,
+            scheduled: countByStatus([
+              'Scheduled',
+              'Confirmed',
+              'In Progress – Round 1',
+              'Sitting / Admin Round',
+              'In Progress – Round 2',
+            ]),
+            pending: allCandidates.filter((c) => c.selectionStatus === 'Pending').length,
+            selected: allCandidates.filter((c) => c.selectionStatus === 'Selected').length,
+            rejected: allCandidates.filter((c) => c.selectionStatus === 'Rejected').length,
+            hold: allCandidates.filter((c) => c.selectionStatus === 'Hold').length,
+            handedOver: allCandidates.filter((c) =>
+              ['Sent to Pavan (Offer)', 'Handed to Onboarding', 'Completed'].includes(c.handoverStatus)
+            ).length,
+          },
+          pipelineBreakdown: [
+            { stage: 'Sourced', count: countByStatus(['Sourced', 'Contacted']) },
+            { stage: 'Scheduled', count: countByStatus(['Scheduled', 'Confirmed', 'Rescheduled', 'Delayed']) },
+            { stage: 'Interviews', count: countByStatus(['In Progress – Round 1', 'Sitting / Admin Round', 'In Progress – Round 2']) },
+            { stage: 'Feedback', count: countByStatus(['Interview Completed – Feedback Pending']) },
+            { stage: 'Completed', count: countByStatus(['Completed']) },
+          ],
+          recentCandidates: allCandidates.slice(0, 6),
+        };
+      } catch {
+        recruitment = {
+          summary: { total: 0, scheduled: 0, pending: 0, selected: 0, rejected: 0, hold: 0, handedOver: 0 },
+          pipelineBreakdown: [
+            { stage: 'Sourced', count: 0 },
+            { stage: 'Scheduled', count: 0 },
+            { stage: 'Interviews', count: 0 },
+            { stage: 'Feedback', count: 0 },
+            { stage: 'Completed', count: 0 },
+          ],
+          recentCandidates: [],
+        };
+      }
+    }
+
     res.json({
       success: true,
       data: {
@@ -156,6 +221,7 @@ router.get(
         departmentBreakdown,
         recentAttempts: attempts.slice(0, 8),
         recentActivity,
+        recruitment,
       },
     });
   })
