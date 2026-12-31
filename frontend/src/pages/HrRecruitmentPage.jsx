@@ -161,7 +161,7 @@ export function HrRecruitmentPage() {
     setModalOpen(true);
   };
 
-  const openEditModal = (c) => {
+  const openEditModal = async (c) => {
     setEditingCandidate(c);
     setForm({
       candidateName: c.candidateName || '',
@@ -175,7 +175,7 @@ export function HrRecruitmentPage() {
       interviewTime: c.interviewTime || '',
       meetingLink: c.meetingLink || '',
       meetingId: c.meetingId || '',
-      meetingPassword: c.meetingPassword || '',
+      meetingPassword: '',
       round: c.round || 'Screening',
       interviewStatus: c.interviewStatus || 'Sourced',
       feedback: c.feedback || '',
@@ -185,6 +185,14 @@ export function HrRecruitmentPage() {
       checklistJson: c.checklistJson && typeof c.checklistJson === 'object' ? { ...c.checklistJson } : {},
     });
     setModalOpen(true);
+    try {
+      const detail = await api.get(`/hr-recruitment/candidates/${c.id}`);
+      if (detail?.data?.meetingPassword) {
+        setForm((prev) => ({ ...prev, meetingPassword: detail.data.meetingPassword }));
+      }
+    } catch {
+      // keep existing modal values
+    }
   };
 
   const handleSave = async (e) => {

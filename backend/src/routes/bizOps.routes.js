@@ -411,6 +411,16 @@ function scopeOwnerWhere(user) {
   return { ownerId: user.id };
 }
 
+function canModifyRecord(user, record) {
+  if (user.role === 'SUPER_ADMIN' || user.role === 'HR') return true;
+  if (record.ownerId === user.id) return true;
+  if (user.role === 'TRAINER_MANAGER') {
+    if (record.owner?.trainerId === user.id) return true;
+    if (user.departmentId && record.owner?.departmentId === user.departmentId) return true;
+  }
+  return false;
+}
+
 function sanitizeCsvCell(val) {
   const str = String(val ?? '').replace(/\r?\n/g, ' ');
   const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
@@ -554,10 +564,13 @@ router.patch(
   '/tasks/:id',
   validate(taskSchema.partial()),
   asyncHandler(async (req, res) => {
-    const existing = await prisma.bizOpsTask.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.bizOpsTask.findUnique({
+      where: { id: req.params.id },
+      include: { owner: { select: { id: true, trainerId: true, departmentId: true } } },
+    });
     if (!existing) throw new AppError('Task not found', 404);
-    if (!STAFF_ROLES.includes(req.user.role) && existing.ownerId !== req.user.id) {
-      throw new AppError('Insufficient permissions', 403);
+    if (!canModifyRecord(req.user, existing)) {
+      throw new AppError('Insufficient permissions to modify this task', 403);
     }
 
     const b = req.body;
@@ -595,10 +608,13 @@ router.patch(
 router.delete(
   '/tasks/:id',
   asyncHandler(async (req, res) => {
-    const existing = await prisma.bizOpsTask.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.bizOpsTask.findUnique({
+      where: { id: req.params.id },
+      include: { owner: { select: { id: true, trainerId: true, departmentId: true } } },
+    });
     if (!existing) throw new AppError('Task not found', 404);
-    if (!STAFF_ROLES.includes(req.user.role) && existing.ownerId !== req.user.id) {
-      throw new AppError('Insufficient permissions', 403);
+    if (!canModifyRecord(req.user, existing)) {
+      throw new AppError('Insufficient permissions to delete this task', 403);
     }
     await prisma.bizOpsTask.delete({ where: { id: existing.id } });
     res.json({ success: true, message: 'Task removed' });
@@ -707,10 +723,13 @@ router.post(
 router.delete(
   '/reports/:id',
   asyncHandler(async (req, res) => {
-    const existing = await prisma.bizOpsDailyReport.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.bizOpsDailyReport.findUnique({
+      where: { id: req.params.id },
+      include: { owner: { select: { id: true, trainerId: true, departmentId: true } } },
+    });
     if (!existing) throw new AppError('Report not found', 404);
-    if (!STAFF_ROLES.includes(req.user.role) && existing.ownerId !== req.user.id) {
-      throw new AppError('Insufficient permissions', 403);
+    if (!canModifyRecord(req.user, existing)) {
+      throw new AppError('Insufficient permissions to delete this report', 403);
     }
     await prisma.bizOpsDailyReport.delete({ where: { id: existing.id } });
     res.json({ success: true, message: 'Report deleted' });

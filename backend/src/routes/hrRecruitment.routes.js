@@ -528,10 +528,15 @@ router.get(
         }),
       ]);
 
+    const safeItems = items.map(({ meetingPassword, ...rest }) => ({
+      ...rest,
+      hasMeetingPassword: Boolean(meetingPassword),
+    }));
+
     res.json({
       success: true,
       data: {
-        items,
+        items: safeItems,
         pagination: {
           page,
           limit,
@@ -614,6 +619,18 @@ router.post(
     });
 
     res.status(201).json({ success: true, data: created });
+  })
+);
+
+// GET /api/v1/hr-recruitment/candidates/:id
+router.get(
+  '/candidates/:id',
+  asyncHandler(async (req, res) => {
+    const candidate = await prisma.recruitmentCandidate.findUnique({
+      where: { id: req.params.id },
+    });
+    if (!candidate) throw new AppError('Candidate not found', 404);
+    res.json({ success: true, data: candidate });
   })
 );
 

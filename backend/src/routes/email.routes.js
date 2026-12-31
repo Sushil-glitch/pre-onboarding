@@ -7,6 +7,7 @@ const { authenticate, authorize } = require('../middleware/auth');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { listTemplateDefinitions, renderEmailTemplate } = require('../services/emailTemplateService');
 const { queueTemplateEmail, deliverJob, isSmtpConfigured } = require('../services/emailQueueService');
+const nodemailer = require('nodemailer');
 
 const router = express.Router();
 router.use(authenticate);
@@ -169,6 +170,41 @@ router.post(
       processNow: true,
     });
     res.json({ success: true, data: log });
+  })
+);
+
+router.post(
+  '/send-custom',
+  authorize('SUPER_ADMIN'),
+  validate(
+    z.object({
+      to: z.union([z.string().email(), z.array(z.string().email()).min(1).max(10)]),
+      subject: z.string().trim().min(2).max(200),
+      text: z.string().trim().min(2).max(20000),
+      html: z.string().max(40000).optional(),
+    })
+  ),
+  asyncHandler(async (req, res) => {
+    if (!isSmtpConfigured()) {
+      throw new AppError('SMTP is not configured on this server', 503);
+    }
+    const transporter = nodemailer.createTransport({
+      host: env.smtp.host,
+      port: Number(env.smtp.port || 465),
+      secure: Number(env.smtp.port || 465) === 465,
+      auth: { user: env.smtp.user, pass: env.smtp.pass },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
+    });
+    const info = await transporter.sendMail({
+      from: env.smtp.from || env.smtp.user,
+      to: Array.isArray(req.body.to) ? req.body.to.join(', ') : req.body.to,
+      subject: req.body.subject,
+      text: req.body.text,
+      ...(req.body.html ? { html: req.body.html } : {}),
+    });
+    res.json({ success: true, data: { messageId: info.messageId, accepted: info.accepted } });
   })
 );
 
