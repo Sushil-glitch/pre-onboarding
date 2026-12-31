@@ -229,6 +229,135 @@ router.get(
   })
 );
 
+// Attachment B (Page 12): Talenty Leadwise Call Audit CSV Template (two header rows, A–X columns)
+router.get(
+  '/templates/talenty-audit-csv',
+  asyncHandler(async (req, res) => {
+    const row1 = [
+      'Auditing Date', 'Called date', 'Auditor Name', 'Employee Name (BDE)', 'Lead Name',
+      'Pitch Quality', 'Same Pitch Maintained?', 'Why Lead Not Converted', 'Ratings', 'Justification for Rating',
+      'Details Sent?', 'Follow-up Required?',
+      'Follow-up 1', 'Follow-up 1',
+      'Follow-up 2', 'Follow-up 2',
+      'Follow-up 3', 'Follow-up 3',
+      'Follow-up Made?', 'DA Remarks', "BDE's Exact Remarks Mentioned?", 'Priority (1-3)',
+      'Changes to be Informed to BDE', 'Action to be Taken',
+    ].map((c) => `"${c.replace(/"/g, '""')}"`).join(',');
+
+    const row2 = [
+      '', '', '', '', '',
+      '', '', '', '', '',
+      '', '',
+      'Date', 'Remark',
+      'Date', 'Remark',
+      'Date', 'Remark',
+      '', '', '', '',
+      '', '',
+    ].map((c) => `"${c}"`).join(',');
+
+    // One anonymised worked example row (proposal mismatch from PDF page 12)
+    const example = [
+      '2026-12-31', '2026-12-29', 'Sample Auditor', 'Sample BDE', 'Fictional Lead Ltd',
+      'Average', 'No', 'Mismatch between call and logged remark', '2', 'Client asked for proposal on Friday but Workbook says Not interested',
+      'No', 'Yes',
+      '2027-01-02', 'Send proposal email and confirm scope',
+      '', '',
+      '', '',
+      'Pending', 'Flagged mismatch — verify clip timestamp and update status', 'No', '1',
+      'Log exact client request before selecting Not interested', 'Re-open lead and assign Friday follow-up',
+    ].map((c) => `"${c.replace(/"/g, '""')}"`).join(',');
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="talenty-leadwise-audit-template.csv"');
+    res.send([row1, row2, example].join('\n'));
+  })
+);
+
+// Attachment A (Page 15): Lead Generation Starter Script (configurable 100-row run, 5 required columns)
+router.get(
+  '/templates/lead-gen-starter',
+  asyncHandler(async (req, res) => {
+    const script = `# OnboardPro — Lead Generation Practice Starter (Python / Google Colab)
+# Required Output Columns (exact 5 fields):
+#   Business Name, Phone number, Category, Address, Address URL
+# Validation aliases accepted by OnboardPro CSV Validator:
+#   "Phone" -> Phone number, "Map Link" -> Address URL
+#
+# Rules:
+# - Configure City, Region, Area, Category, Search Term, and TARGET_ROWS below.
+# - Treat phone numbers as text and preserve leading zeros / country codes.
+# - Skip duplicates by normalized phone number.
+# - Never fill gaps below 100 rows with copied rows.
+
+import csv
+import re
+from pathlib import Path
+
+CITY = "Bengaluru"
+REGION = "South"
+AREA = "Jayanagar"
+CATEGORY = "Kirana Stores"
+SEARCH_TERM = f"{CATEGORY}, {AREA}, {CITY}"
+TARGET_ROWS = 100
+OUTPUT_FILE = Path("generated_leads_practice.csv")
+
+REQUIRED_COLUMNS = [
+    "Business Name",
+    "Phone number",
+    "Category",
+    "Address",
+    "Address URL",
+]
+
+def normalize_phone(raw: str) -> str:
+    digits = re.sub(r"\\D", "", str(raw or ""))
+    return digits[-10:] if len(digits) >= 10 else digits
+
+def save_rows(rows):
+    seen = set()
+    accepted = []
+    skipped = 0
+    for r in rows:
+        key = normalize_phone(r.get("Phone number", ""))
+        if not key or key in seen:
+            skipped += 1
+            continue
+        if not r.get("Business Name") or not r.get("Address") or not r.get("Address URL"):
+            skipped += 1
+            continue
+        seen.add(key)
+        accepted.append(r)
+
+    with OUTPUT_FILE.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=REQUIRED_COLUMNS)
+        w.writeheader()
+        w.writerows(accepted[:TARGET_ROWS])
+
+    print(f"Search query: {SEARCH_TERM}")
+    print(f"Accepted: {len(accepted)} | Skipped duplicates/incomplete: {skipped}")
+    if len(accepted) < TARGET_ROWS:
+        print(f"WARNING: Only {len(accepted)} valid rows (< {TARGET_ROWS}). Do NOT copy rows to fill gaps.")
+
+if __name__ == "__main__":
+    # Replace with approved data collection output or synthetic practice rows
+    sample_rows = [
+        {
+            "Business Name": f"Sample {CATEGORY} {i}",
+            "Phone number": f"+91 98450{str(i).zfill(5)}",
+            "Category": CATEGORY,
+            "Address": f"{AREA}, {REGION} {CITY}",
+            "Address URL": f"https://maps.google.com/?q={i}",
+        }
+        for i in range(1, 101)
+    ]
+    save_rows(sample_rows)
+`;
+    res.setHeader('Content-Type', 'text/x-python; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="onboardpro_lead_gen_starter.py"');
+    res.send(script);
+  })
+);
+
 // Module 6: Automated Lead Scraping CSV Validator (accepts raw CSV text OR uploaded CSV file)
 router.post(
   '/validate-leads',

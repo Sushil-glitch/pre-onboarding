@@ -369,7 +369,34 @@ export function DaPracticePage() {
       {tab === 'audits' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form onSubmit={handleAuditSubmit} className="lg:col-span-5 card p-5 space-y-3 h-fit">
-            <h2 className="text-sm font-bold text-slate-900">Log BET Call Audit Rubric (1–5)</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-slate-900">Log BET Call Audit (Evidence-Based)</h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const token = localStorage.getItem('auth_token');
+                    const r = await fetch(`${API_BASE}/da/templates/talenty-audit-csv`, {
+                      headers: token ? { Authorization: `Bearer ${token}` } : {},
+                    });
+                    if (!r.ok) throw new Error('Download failed');
+                    const blob = await r.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'talenty-leadwise-audit-template.csv';
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    toast('Downloaded Talenty Leadwise Audit CSV template (A–X, 2-row header)');
+                  } catch (err) {
+                    toast(err.message || 'Template download failed', 'error');
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800"
+              >
+                <Download className="w-3 h-3" /> Audit Sheet (A–X)
+              </button>
+            </div>
             <input required placeholder="Sample Call Title" value={auditForm.sampleCallTitle} onChange={(e) => setAuditForm({ ...auditForm, sampleCallTitle: e.target.value })} className="input w-full text-xs" />
             <div className="grid grid-cols-2 gap-2 text-xs">
               {['greeting', 'clarity', 'brandAccuracy', 'objectionHandling', 'remarkLogging'].map((k) => (
@@ -519,7 +546,41 @@ export function DaPracticePage() {
 
       {/* TAB 6: LEAD SCRAPING CSV VALIDATOR */}
       {tab === 'validator' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="space-y-4">
+          <div className="card p-4 bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-slate-700 space-y-0.5">
+              <p className="font-bold text-slate-900">Step 1: Download Lead Generation Starter (Python / Google Colab)</p>
+              <p className="text-slate-600">
+                Required 5 columns: <code>Business Name, Phone number, Category, Address, Address URL</code>. Run for 100 rows, then upload your CSV below to validate.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const token = localStorage.getItem('auth_token');
+                  const r = await fetch(`${API_BASE}/da/templates/lead-gen-starter`, {
+                    headers: token ? { Authorization: `Bearer ${token}` } : {},
+                  });
+                  if (!r.ok) throw new Error('Download failed');
+                  const blob = await r.blob();
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'onboardpro_lead_gen_starter.py';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  toast('Downloaded Lead Gen Python/Colab starter script');
+                } catch (err) {
+                  toast(err.message || 'Download failed', 'error');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-slate-900 hover:bg-slate-800 text-white shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" /> Download Starter Script (.py)
+            </button>
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <div className="lg:col-span-6 card p-5 space-y-3">
             <h2 className="text-sm font-bold text-slate-900">Automated Lead CSV Validator (Colab / VS Code Companion)</h2>
             <p className="text-xs text-slate-500">
@@ -567,6 +628,7 @@ export function DaPracticePage() {
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 
