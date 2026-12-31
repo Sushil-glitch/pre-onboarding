@@ -196,7 +196,10 @@ function HrSopQuickPanel({ toast }) {
       )}
 
       <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-        <span>Standard Office Timings: <strong className="text-slate-700">{sop.meta.standardOfficeTimings}</strong></span>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <span>Careers Mail: <strong className="text-slate-700 font-mono">careers@aksharaenterprises.info</strong> (Zoho Mail / Meeting · 15-min reminder)</span>
+          <span>Timings: <strong className="text-slate-700">{sop.meta.standardOfficeTimings}</strong></span>
+        </div>
         <Link
           to="/hr-recruitment"
           className="inline-flex items-center gap-1 font-medium text-slate-900 hover:underline"
@@ -447,7 +450,14 @@ export function DashboardPage() {
                               {c.roleApplied && <div className="text-[11px] text-slate-400">{c.roleApplied}</div>}
                             </td>
                             <td className="py-2 text-slate-600">{c.category}</td>
-                            <td className="py-2 text-slate-600 truncate max-w-[140px]">{c.interviewStatus}</td>
+                            <td className="py-2 text-slate-600 truncate max-w-[160px]">
+                              <div>{c.interviewStatus}</div>
+                              {c.interviewMode === 'Online (Zoho Meeting)' && (
+                                <span className="inline-flex mt-0.5 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-medium">
+                                  Online · Zoho
+                                </span>
+                              )}
+                            </td>
                             <td className="py-2 text-right">
                               <span className={`inline-flex px-2 py-0.5 rounded-full border text-[11px] font-medium ${SELECTION_BADGE[c.selectionStatus] || SELECTION_BADGE.Pending}`}>
                                 {c.selectionStatus}

@@ -1295,7 +1295,12 @@ model RecruitmentCandidate {
   collegeOrSource String?
   category        String    @default("Fresher / Intern") // Fresher / Intern | Experienced
   roleApplied     String?
+  interviewMode   String    @default("In-Person") // In-Person | Online (Zoho Meeting)
   interviewDate   DateTime?
+  interviewTime   String?
+  meetingLink     String?
+  meetingId       String?
+  meetingPassword String?
   round           String    @default("Screening")
   interviewStatus String    @default("Sourced")
   feedback        String?

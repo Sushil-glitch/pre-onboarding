@@ -39,7 +39,12 @@ const EMPTY_FORM = {
   collegeOrSource: '',
   category: 'Fresher / Intern',
   roleApplied: '',
+  interviewMode: 'In-Person',
   interviewDate: '',
+  interviewTime: '',
+  meetingLink: '',
+  meetingId: '',
+  meetingPassword: '',
   round: 'Screening',
   interviewStatus: 'Sourced',
   feedback: '',
@@ -165,7 +170,12 @@ export function HrRecruitmentPage() {
       collegeOrSource: c.collegeOrSource || '',
       category: c.category || 'Fresher / Intern',
       roleApplied: c.roleApplied || '',
+      interviewMode: c.interviewMode || 'In-Person',
       interviewDate: c.interviewDate ? new Date(c.interviewDate).toISOString().slice(0, 10) : '',
+      interviewTime: c.interviewTime || '',
+      meetingLink: c.meetingLink || '',
+      meetingId: c.meetingId || '',
+      meetingPassword: c.meetingPassword || '',
       round: c.round || 'Screening',
       interviewStatus: c.interviewStatus || 'Sourced',
       feedback: c.feedback || '',
@@ -408,7 +418,13 @@ export function HrRecruitmentPage() {
                         <td className="px-3.5 py-2.5 text-slate-600">{c.collegeOrSource || '—'}</td>
                         <td className="px-3.5 py-2.5 text-slate-600">{c.category}</td>
                         <td className="px-3.5 py-2.5 text-slate-600 whitespace-nowrap">
-                          {c.interviewDate ? new Date(c.interviewDate).toISOString().slice(0, 10) : '—'}
+                          <div>{c.interviewDate ? new Date(c.interviewDate).toISOString().slice(0, 10) : '—'}</div>
+                          {c.interviewTime && <div className="text-[11px] text-slate-400">{c.interviewTime}</div>}
+                          {c.interviewMode === 'Online (Zoho Meeting)' && (
+                            <span className="inline-flex mt-0.5 px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-medium">
+                              Online · Zoho
+                            </span>
+                          )}
                         </td>
                         <td className="px-3.5 py-2.5 text-slate-600">{c.round}</td>
                         <td className="px-3.5 py-2.5 text-slate-700">{c.interviewStatus}</td>
@@ -552,6 +568,12 @@ export function HrRecruitmentPage() {
                 <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-100 text-sm text-emerald-800">
                   <strong>Expected Outcome:</strong> {activeStage.outcome}
                 </div>
+
+                {activeStage.onlineSchedulingNote && (
+                  <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-sm text-blue-900">
+                    <strong>Online Scheduling:</strong> {activeStage.onlineSchedulingNote}
+                  </div>
+                )}
 
                 {activeStage.confirmationNote && (
                   <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800 flex items-start gap-2">
@@ -843,6 +865,18 @@ export function HrRecruitmentPage() {
                   />
                 </div>
                 <div>
+                  <label className="text-xs font-medium text-slate-700">Interview Mode</label>
+                  <select
+                    value={form.interviewMode}
+                    onChange={(e) => setForm((f) => ({ ...f, interviewMode: e.target.value }))}
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm bg-white"
+                  >
+                    {(sop?.options?.interviewModes || ['In-Person', 'Online (Zoho Meeting)']).map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
                   <label className="text-xs font-medium text-slate-700">Interview Date</label>
                   <input
                     type="date"
@@ -851,6 +885,56 @@ export function HrRecruitmentPage() {
                     className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
                   />
                 </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-700">Interview Time (IST)</label>
+                  <input
+                    type="text"
+                    value={form.interviewTime}
+                    onChange={(e) => setForm((f) => ({ ...f, interviewTime: e.target.value }))}
+                    placeholder="e.g., 12:00 PM – 01:00 PM IST"
+                    className="mt-1 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm"
+                  />
+                </div>
+                {form.interviewMode === 'Online (Zoho Meeting)' && (
+                  <div className="sm:col-span-2 bg-blue-50 border border-blue-200 rounded-xl p-3 space-y-2.5">
+                    <p className="text-[11px] text-blue-900 leading-relaxed">
+                      <strong>Zoho Mail &amp; Zoho Meeting:</strong> Schedule online interviews via{' '}
+                      <span className="font-mono">careers@aksharaenterprises.info</span>. Automated reminders are sent 15 minutes before the session with the Meeting ID and password.
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="sm:col-span-3">
+                        <label className="text-xs font-medium text-blue-900">Zoho Meeting Link</label>
+                        <input
+                          type="url"
+                          value={form.meetingLink}
+                          onChange={(e) => setForm((f) => ({ ...f, meetingLink: e.target.value }))}
+                          placeholder="https://meeting.zoho.in/..."
+                          className="mt-1 w-full px-3 py-1.5 rounded-lg border border-blue-200 bg-white text-sm"
+                        />
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="text-xs font-medium text-blue-900">Meeting ID</label>
+                        <input
+                          type="text"
+                          value={form.meetingId}
+                          onChange={(e) => setForm((f) => ({ ...f, meetingId: e.target.value }))}
+                          placeholder="e.g., 1234567890"
+                          className="mt-1 w-full px-3 py-1.5 rounded-lg border border-blue-200 bg-white text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-medium text-blue-900">Meeting Password</label>
+                        <input
+                          type="text"
+                          value={form.meetingPassword}
+                          onChange={(e) => setForm((f) => ({ ...f, meetingPassword: e.target.value }))}
+                          placeholder="Optional passcode"
+                          className="mt-1 w-full px-3 py-1.5 rounded-lg border border-blue-200 bg-white text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label className="text-xs font-medium text-slate-700">Round</label>
                   <input

@@ -34,6 +34,7 @@ const HANDOVER_STATUSES = [
 ];
 
 const CATEGORIES = ['Fresher / Intern', 'Experienced'];
+const INTERVIEW_MODES = ['In-Person', 'Online (Zoho Meeting)'];
 
 const HR_SOP_DATA = {
   meta: {
@@ -42,7 +43,8 @@ const HR_SOP_DATA = {
     documentType: 'Internal Training & Daily Reference Guide',
     targetAudience: 'Newly Joining HR Executives, HR Interns, Recruitment Coordinators',
     documentOwner: 'Human Resources Department / Head of HR',
-    officialCareersEmail: 'careers@akshara... (Exact email ID: To be confirmed with the HR Manager)',
+    officialCareersEmail: 'careers@aksharaenterprises.info (Zoho Mail)',
+    onlineMeetingPlatform: 'Zoho Mail & Zoho Meeting (15-min automated reminders with Meeting ID & password)',
     standardOfficeTimings: '9:30 AM – 7:00 PM (Applicable for new joiners)',
     versionStatus: 'Version 1.0 – Effective upon HR Manager Sign-off',
     policyNote:
@@ -129,11 +131,13 @@ const HR_SOP_DATA = {
       actions: [
         'Check the availability of the concerned interview panel members for the requested date and time.',
         "Match panel availability with the candidate's confirmed availability to finalize the slot.",
-        'Log in to the official careers email account (Credentials: To be confirmed with the HR Manager).',
-        'Send an official Interview Invitation Email containing date, time, office address/floor, reporting instructions, point of contact, and required documents (Document list: To be confirmed with the HR Manager).',
+        'Log in to the official careers email account in Zoho Mail (careers@aksharaenterprises.info — Credentials: To be confirmed with the HR Manager). For online interviews, schedule the session using Zoho Meeting so both the candidate and panel receive automated reminders with the meeting ID and password.',
+        'Send an official Interview Invitation Email containing date, time, office address/floor (or Zoho Meeting link), reporting instructions, point of contact, and required documents (Document list: To be confirmed with the HR Manager).',
         'Record the finalized date, time, and assigned round in the Interview Schedule and Candidate Tracking Sheet.',
       ],
-      confirmationNote: 'Official careers email credentials & required document list: To be confirmed with the HR Manager.',
+      onlineSchedulingNote:
+        'Online Interview Scheduling (Zoho Mail & Zoho Meeting): Official online interviews are scheduled through careers@aksharaenterprises.info in Zoho Mail. Automated Zoho Meeting reminders are sent 15 minutes prior to the session with the meeting link, Meeting ID, and password.',
+      confirmationNote: 'Zoho Mail credentials for careers@aksharaenterprises.info & required document list: To be confirmed with the HR Manager.',
     },
     {
       step: 4,
@@ -301,7 +305,9 @@ If Intern / Fresher:
 If Experienced / Full-Time:
 “Could you briefly share your current role, total experience, and whether you are actively looking for a full-time opportunity with us?”
 
-“Thank you! Are you available to attend an in-person interview at our office? Could you share a convenient date and time?”`,
+“Thank you! Are you available to attend an in-person interview at our office? Could you share a convenient date and time?”
+
+Best regards, [Your Name] | HR Team – Akshara | careers@aksharaenterprises.info`,
     },
     {
       id: 'script-2',
@@ -363,7 +369,7 @@ Reporting Instructions: Please arrive 10 minutes early, carry an updated copy of
 
 Best regards,
 [Your Name]
-HR Team – Akshara | careers@akshara...`,
+HR Team – Akshara | careers@aksharaenterprises.info`,
     },
     {
       id: 'email-2',
@@ -423,7 +429,7 @@ HR Team – Akshara`,
     },
   ],
   openConfirmationItems: [
-    'Exact official careers email ID & credentials',
+    'Zoho Mail credentials for careers@aksharaenterprises.info',
     'Designated central folder path for JDs and resumes',
     'Mandatory candidate document list (for interview & offer rollout)',
     'Exact reminder call lead time prior to interviews',
@@ -454,6 +460,7 @@ router.get(
         ...HR_SOP_DATA,
         options: {
           categories: CATEGORIES,
+          interviewModes: INTERVIEW_MODES,
           interviewStatuses: INTERVIEW_STATUSES,
           selectionStatuses: SELECTION_STATUSES,
           handoverStatuses: HANDOVER_STATUSES,
@@ -550,7 +557,12 @@ const createCandidateSchema = z.object({
   collegeOrSource: z.string().trim().max(160).optional().or(z.literal('')),
   category: z.enum(['Fresher / Intern', 'Experienced']).default('Fresher / Intern'),
   roleApplied: z.string().trim().max(160).optional().or(z.literal('')),
+  interviewMode: z.enum(['In-Person', 'Online (Zoho Meeting)']).default('In-Person'),
   interviewDate: z.string().optional().nullable().or(z.literal('')),
+  interviewTime: z.string().trim().max(80).optional().or(z.literal('')),
+  meetingLink: z.string().trim().max(500).optional().or(z.literal('')),
+  meetingId: z.string().trim().max(80).optional().or(z.literal('')),
+  meetingPassword: z.string().trim().max(120).optional().or(z.literal('')),
   round: z.string().trim().max(80).default('Screening'),
   interviewStatus: z.string().trim().max(100).default('Sourced'),
   feedback: z.string().trim().max(2000).optional().or(z.literal('')),
@@ -584,7 +596,12 @@ router.post(
         collegeOrSource: body.collegeOrSource || null,
         category: body.category,
         roleApplied: body.roleApplied || null,
+        interviewMode: body.interviewMode || 'In-Person',
         interviewDate: parsedDate,
+        interviewTime: body.interviewTime || null,
+        meetingLink: body.meetingLink || null,
+        meetingId: body.meetingId || null,
+        meetingPassword: body.meetingPassword || null,
         round: body.round || 'Screening',
         interviewStatus: body.interviewStatus || 'Sourced',
         feedback: body.feedback || null,
@@ -618,6 +635,11 @@ router.patch(
     if (body.collegeOrSource !== undefined) data.collegeOrSource = body.collegeOrSource || null;
     if (body.category !== undefined) data.category = body.category;
     if (body.roleApplied !== undefined) data.roleApplied = body.roleApplied || null;
+    if (body.interviewMode !== undefined) data.interviewMode = body.interviewMode;
+    if (body.interviewTime !== undefined) data.interviewTime = body.interviewTime || null;
+    if (body.meetingLink !== undefined) data.meetingLink = body.meetingLink || null;
+    if (body.meetingId !== undefined) data.meetingId = body.meetingId || null;
+    if (body.meetingPassword !== undefined) data.meetingPassword = body.meetingPassword || null;
     if (body.round !== undefined) data.round = body.round;
     if (body.interviewStatus !== undefined) data.interviewStatus = body.interviewStatus;
     if (body.feedback !== undefined) data.feedback = body.feedback || null;
@@ -673,7 +695,10 @@ router.get(
       'College / Source',
       'Category',
       'Role Applied',
+      'Interview Mode',
       'Interview Date',
+      'Interview Time',
+      'Meeting ID',
       'Round',
       'Interview Status',
       'Feedback',
@@ -688,7 +713,10 @@ router.get(
       c.collegeOrSource || '',
       c.category,
       c.roleApplied || '',
+      c.interviewMode || 'In-Person',
       c.interviewDate ? new Date(c.interviewDate).toISOString().slice(0, 10) : '',
+      c.interviewTime || '',
+      c.meetingId || '',
       c.round,
       c.interviewStatus,
       c.feedback || '',
